@@ -38,10 +38,12 @@ function serviceClient(config: Readonly<{ requests_enabled: boolean; privacy_not
   requests_enabled: true,
   privacy_notice_url: "https://voya.example/privacy",
   privacy_notice_version: "privacy-v1",
-}) {
-  const rpc = vi.fn().mockImplementation(async (name: string) => name === "get_voya_stay_public_request_config_v1"
-    ? { data: [config], error: null }
-    : { data: "aaaaaaaa-0000-0000-0000-000000000851", error: null });
+}, outcome: Readonly<{ data: string | null; error: { code: string } | null }> = { data: "allowed", error: null }) {
+  const rpc = vi.fn().mockImplementation(async (name: string) => {
+    if (name === "get_voya_stay_public_request_config_v1") return { data: [config], error: null };
+    if (name === "consume_voya_stay_request_budget_v1") return outcome;
+    return { data: "aaaaaaaa-0000-0000-0000-000000000851", error: null };
+  });
   mock.createServiceClient.mockReturnValue({ rpc });
   return rpc;
 }
@@ -83,7 +85,22 @@ describe("public guest request route", () => {
       p_contact_fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/u),
       p_payload_fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/u),
     }));
-    expect(rpc.mock.calls[1]?.[1]).not.toHaveProperty("p_organization_id");
+    expect(rpc).toHaveBeenNthCalledWith(2, "consume_voya_stay_request_budget_v1", {
+      p_source_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/u),
+    });
+    expect(rpc.mock.calls[2]?.[1]).not.toHaveProperty("p_organization_id");
+  });
+
+  it.each([
+    [{ data: "limited", error: null }, 429],
+    [{ data: null, error: { code: "P0002" } }, 429],
+    [{ data: null, error: { code: "unexpected" } }, 503],
+  ] as const)("blocks CRM writes when the request budget is unavailable or exhausted (%j)", async (outcome, status) => {
+    vi.stubEnv("VOYA_STAY_REQUEST_HMAC_SECRET", "test-only-secret-with-more-than-32-characters");
+    const rpc = serviceClient(undefined, outcome);
+    const response = await POST(request());
+    expect(response.status).toBe(status);
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it("fails closed when request capture is disabled or the HMAC secret is missing", async () => {

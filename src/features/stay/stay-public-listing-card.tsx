@@ -1,14 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, BedDouble, UsersRound } from "lucide-react";
-import type { VoyaStayPublicListing } from "@/lib/stay/public-catalog";
+import type { StaySearchCriteria, VoyaStayPublicListing } from "@/lib/stay/public-catalog";
+import { staySearchQuery } from "./stay-search-criteria";
 import styles from "./stay-home-page.module.css";
 import searchStyles from "./stay-search-pages.module.css";
 
 export function StayPublicListingCard({
   listing,
   eager = false,
-}: Readonly<{ listing: VoyaStayPublicListing; eager?: boolean }>) {
+  criteria,
+}: Readonly<{ listing: VoyaStayPublicListing; eager?: boolean; criteria?: StaySearchCriteria }>) {
   const image = listing.images[0];
   return (
     <article className={styles.conceptCard}>
@@ -41,7 +43,7 @@ export function StayPublicListingCard({
         </div>
         {listing.advisoryAvailable === true ? <p className={searchStyles.advisoryAvailable}>الفترة تبدو متاحة وفق السجل الحالي، والتأكيد بعد مراجعة الفريق.</p> : null}
         {listing.advisoryAvailable === false ? <p className={searchStyles.advisoryUnavailable}>قد تتعارض الفترة مع سجل الإشغال؛ يراجع الفريق الطلب قبل أي تأكيد.</p> : null}
-        <Link className={styles.conceptDetailLink} href={`/stay/property/${listing.slug}`}>
+        <Link className={styles.conceptDetailLink} href={`/stay/property/${listing.slug}${criteria ? staySearchQuery(criteria) : ""}`}>
           عرض تفاصيل الإقامة
           <ArrowLeft aria-hidden="true" className={styles.inlineIcon} />
         </Link>

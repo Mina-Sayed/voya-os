@@ -456,6 +456,87 @@ END;
 $$;
 RESET ROLE;
 
+-- Check catalog pagination, exact-slug lookup beyond the old 100-row cutoff,
+-- source and storefront throttling, and authenticated readiness visibility.
+SAVEPOINT launch_readiness;
+INSERT INTO public.properties (organization_id, code, name, timezone, status, idempotency_key)
+SELECT 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'STAY-' || n, 'Stay fixture ' || n,
+  'Africa/Cairo', 'active', 'stay-launch-fixture-' || n
+FROM generate_series(1, 102) AS fixture(n);
+
+INSERT INTO public.voya_stay_public_listings (
+  organization_id, property_id, slug, title, description, area_label, bedrooms,
+  max_guests, status, published_at, created_by_membership_id, updated_by_membership_id
+)
+SELECT property.organization_id, property.id, lower(property.code), property.name,
+  'Approved description', 'Cairo', 2, 4, 'published', now() + interval '1 minute',
+  membership.id, membership.id
+FROM public.properties AS property
+JOIN public.organization_memberships AS membership
+  ON membership.organization_id = property.organization_id
+  AND membership.user_id = '11111111-1111-1111-1111-111111111111'
+WHERE property.idempotency_key LIKE 'stay-launch-fixture-%';
+
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+  v_last_slug text;
+BEGIN
+  SELECT max(slug) INTO v_last_slug
+  FROM public.query_voya_stay_public_catalog_v2('Cairo', NULL, NULL, NULL, NULL, NULL, NULL);
+  IF (SELECT count(*) FROM public.query_voya_stay_public_catalog_v2('Cairo', NULL, NULL, NULL, NULL, NULL, NULL)) <> 25
+    OR (SELECT min(slug) FROM public.query_voya_stay_public_catalog_v2('Cairo', NULL, NULL, NULL, NULL, v_last_slug, NULL)) <= v_last_slug
+    OR EXISTS (SELECT 1 FROM public.query_voya_stay_public_catalog_v2('%', NULL, NULL, NULL, NULL, NULL, NULL))
+    OR NOT EXISTS (SELECT 1 FROM public.get_voya_stay_public_listing_v1('stay-test-a', NULL, NULL)) THEN
+    RAISE EXCEPTION 'public catalog pagination or exact detail lookup is incorrect';
+  END IF;
+
+  FOR n IN 1..20 LOOP
+    IF public.consume_voya_stay_request_budget_v1(repeat('a', 64)) <> 'allowed' THEN
+      RAISE EXCEPTION 'source budget rejected an eligible request';
+    END IF;
+  END LOOP;
+  IF public.consume_voya_stay_request_budget_v1(repeat('a', 64)) <> 'limited' THEN
+    RAISE EXCEPTION 'source budget did not stop the twenty-first request';
+  END IF;
+  FOR n IN 1..100 LOOP
+    IF public.consume_voya_stay_request_budget_v1(lpad(to_hex(n), 64, '0')) <> 'allowed' THEN
+      RAISE EXCEPTION 'storefront budget rejected an eligible request';
+    END IF;
+  END LOOP;
+  BEGIN
+    PERFORM public.consume_voya_stay_request_budget_v1(repeat('f', 64));
+    RAISE EXCEPTION 'storefront budget must hold across different request sources';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+END;
+$$;
+RESET ROLE;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+SELECT set_config('request.jwt.claim.aal', 'aal2', true);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_voya_stay_storefront_readiness_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+    WHERE assigned AND storefront_enabled AND requests_enabled AND privacy_configured AND published_count = 103
+  ) OR has_function_privilege('authenticated', 'public.consume_voya_stay_request_budget_v1(text)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.query_voya_stay_public_catalog_v2(text,date,date,integer,integer,text,text)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.get_voya_stay_storefront_readiness_v1(uuid)', 'EXECUTE')
+    OR has_table_privilege('service_role', 'public.voya_stay_request_budget', 'INSERT') THEN
+    RAISE EXCEPTION 'storefront readiness or request grants are incorrect';
+  END IF;
+  BEGIN
+    PERFORM public.get_voya_stay_storefront_readiness_v1('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+    RAISE EXCEPTION 'cross-tenant storefront readiness should be denied';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$$;
+RESET ROLE;
+ROLLBACK TO SAVEPOINT launch_readiness;
+
 -- Unpublish hides the listing before media cleanup and returns only its public
 -- derivative object path. Private source rows remain unchanged.
 SET LOCAL ROLE authenticated;

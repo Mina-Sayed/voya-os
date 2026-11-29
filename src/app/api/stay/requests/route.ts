@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { reportWorkspaceActionFailure } from "@/features/auth/workspace-context";
+import { getAuthRateLimitSource } from "@/lib/security/auth-rate-limit";
+import { isVoyaStayEdgeLimitConfigured, readVoyaStayPrivacyNotice, readVoyaStayRequestSecret } from "@/lib/stay/request-config";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server-auth";
 import {
   hmacStayContactFingerprint,
   hmacStayRequestFingerprint,
+  hmacStaySourceFingerprint,
   validateVoyaStayRequest,
 } from "@/lib/stay/public-request";
 
@@ -71,21 +74,6 @@ async function readBoundedJson(request: Request): Promise<Readonly<{ status: "ok
   }
 }
 
-function requestConfig(value: unknown): Readonly<{ enabled: boolean; noticeUrl: string; noticeVersion: string }> | null {
-  const row = Array.isArray(value) ? value[0] : value;
-  if (!row || typeof row !== "object") return null;
-  const config = row as { requests_enabled?: unknown; privacy_notice_url?: unknown; privacy_notice_version?: unknown };
-  if (config.requests_enabled !== true || typeof config.privacy_notice_url !== "string" || typeof config.privacy_notice_version !== "string") return null;
-  if (process.env.NODE_ENV === "production" && process.env.VOYA_STAY_EDGE_RATE_LIMIT_ENABLED !== "1") return null;
-  try {
-    const noticeUrl = new URL(config.privacy_notice_url);
-    if (noticeUrl.protocol !== "https:" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u.test(config.privacy_notice_version)) return null;
-    return { enabled: true, noticeUrl: noticeUrl.toString(), noticeVersion: config.privacy_notice_version };
-  } catch {
-    return null;
-  }
-}
-
 export async function POST(request: Request): Promise<Response> {
   if (!originIsAllowed(request)) return json({ status: "error", message: "تعذر التحقق من مصدر الطلب." }, 403);
   const contentType = request.headers.get("content-type") ?? "";
@@ -101,8 +89,8 @@ export async function POST(request: Request): Promise<Response> {
   const guestRequest = validateVoyaStayRequest(body.value);
   if (!guestRequest) return json({ status: "error", message: "تحقق من وسيلة التواصل والتواريخ والموافقة." }, 400);
 
-  const requestSecret = process.env.VOYA_STAY_REQUEST_HMAC_SECRET?.trim();
-  if (!requestSecret || Buffer.byteLength(requestSecret, "utf8") < 32) {
+  const requestSecret = readVoyaStayRequestSecret();
+  if (!requestSecret) {
     return json({ status: "error", message: "طلبات الإقامة غير مهيأة حاليًا." }, 503);
   }
 
@@ -110,17 +98,28 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const serviceClient = createServiceRoleSupabaseClient();
     const { data: configData, error: configError } = await serviceClient.rpc("get_voya_stay_public_request_config_v1");
-    const config = configError ? null : requestConfig(configData);
-    if (!config?.enabled) return json({ status: "error", message: "طلبات الإقامة غير مفعلة حاليًا." }, 503);
+    if (configError) throw configError;
+    const config = readVoyaStayPrivacyNotice(configData);
+    if (!config || !isVoyaStayEdgeLimitConfigured()) return json({ status: "error", message: "طلبات الإقامة غير مفعلة حاليًا." }, 503);
 
-    if (guestRequest.consentVersion !== config.noticeVersion) {
+    if (guestRequest.consentVersion !== config.version) {
       return json({
         status: "error",
         code: "consent_notice_changed",
         message: "اتغيّر إشعار الخصوصية. راجع النسخة الحالية ووافق عليها قبل إعادة الإرسال.",
-        notice: { url: config.noticeUrl, version: config.noticeVersion },
+        notice: { url: config.url, version: config.version },
       }, 409);
     }
+
+    const source = getAuthRateLimitSource(request.headers) ?? "shared-unattributed";
+    const { data: budget, error: budgetError } = await serviceClient.rpc("consume_voya_stay_request_budget_v1", {
+      p_source_fingerprint: hmacStaySourceFingerprint(requestSecret, source),
+    });
+    if (budget === "limited" || budgetError?.code === "P0002") {
+      return json({ status: "error", message: "طلبات الإقامة مشغولة مؤقتًا. حاول مرة أخرى بعد قليل." }, 429, { "Retry-After": "300" });
+    }
+    if (budgetError) throw budgetError;
+    if (budget !== "allowed") return json({ status: "error", message: "طلبات الإقامة غير متاحة حاليًا." }, 503);
 
     const { error } = await serviceClient.rpc("capture_voya_stay_lead_v1", {
       p_slug: guestRequest.slug,

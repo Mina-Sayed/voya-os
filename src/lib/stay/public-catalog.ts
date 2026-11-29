@@ -1,3 +1,4 @@
+import { isVoyaStayEdgeLimitConfigured, readVoyaStayPrivacyNotice, readVoyaStayRequestSecret } from "./request-config";
 import { randomUUID } from "node:crypto";
 import { reportOperationalError } from "@/lib/observability/operational-error";
 import { SupabaseConfigurationError } from "@/lib/supabase/public-config";
@@ -45,6 +46,7 @@ type PublicImageStorage = Readonly<{
   getPublicUrl: (path: string) => { data: { publicUrl: string } };
 }>;
 
+const searchPageSize = 24;
 const publicMediaBucket = "voya-stay-public-media";
 const mediaPathPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]webp$/iu;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -122,6 +124,40 @@ export async function listVoyaStayPublicListings(criteria: StaySearchCriteria): 
   }
 }
 
+export async function searchVoyaStayPublicListings(
+  criteria: StaySearchCriteria,
+  after: string | null,
+): Promise<Readonly<{ listings: readonly VoyaStayPublicListing[]; nextCursor: string | null }> | null> {
+  try {
+    const client = createServiceRoleSupabaseClient({ fetch: uncachedFetch });
+    const { data, error } = await client.rpc("query_voya_stay_public_catalog_v2", {
+      p_destination: criteria.destination,
+      p_check_in: criteria.checkIn,
+      p_check_out: criteria.checkOut,
+      p_guests: criteria.guests,
+      p_bedrooms: criteria.bedrooms,
+      p_after_slug: after,
+      p_exact_slug: null,
+    });
+    if (error) throw error;
+    const rows = asRows(data);
+    const page = rows.slice(0, searchPageSize);
+    const imageStorage = client.storage.from(publicMediaBucket);
+    const listings = page.flatMap((row) => {
+      const listing = mapPublicListing(row, imageStorage);
+      return listing ? [listing] : [];
+    });
+    const lastSlug = page.at(-1)?.slug;
+    return { listings, nextCursor: rows.length > searchPageSize && lastSlug && slugPattern.test(lastSlug) ? lastSlug : null };
+  } catch (cause) {
+    if (cause instanceof SupabaseConfigurationError && process.env.NODE_ENV !== "production") {
+      return { listings: [], nextCursor: null };
+    }
+    reportPublicCatalogFailure("voya_stay.public_catalog.search", cause);
+    return null;
+  }
+}
+
 export async function getVoyaStayPublicListing(
   slug: string,
   checkIn: string | null = null,
@@ -161,28 +197,13 @@ export async function getVoyaStayRequestConfig(): Promise<VoyaStayRequestConfig>
       reportPublicCatalogFailure("voya_stay.request_config.read", error);
       return disabledRequestConfig;
     }
-    const value = Array.isArray(data) ? data[0] : data;
-    if (!value || typeof value !== "object") return disabledRequestConfig;
-    const config = value as { requests_enabled?: unknown; privacy_notice_url?: unknown; privacy_notice_version?: unknown };
-    let noticeUrl: string | null = null;
-    if (typeof config.privacy_notice_url === "string") {
-      const parsed = new URL(config.privacy_notice_url);
-      if (parsed.protocol === "https:") noticeUrl = parsed.toString();
-    }
-    const version = typeof config.privacy_notice_version === "string"
-      && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u.test(config.privacy_notice_version)
-      ? config.privacy_notice_version
-      : null;
-    const requestSecret = process.env.VOYA_STAY_REQUEST_HMAC_SECRET?.trim();
-    const rateLimitConfigured = Boolean(requestSecret && Buffer.byteLength(requestSecret, "utf8") >= 32);
-    const edgeRateLimitConfigured = process.env.NODE_ENV !== "production"
-      || process.env.VOYA_STAY_EDGE_RATE_LIMIT_ENABLED === "1";
-    const requestsEnabled = config.requests_enabled === true
-      && noticeUrl !== null
-      && version !== null
-      && rateLimitConfigured
-      && edgeRateLimitConfigured;
-    return { requestsEnabled, privacyNoticeUrl: noticeUrl, privacyNoticeVersion: version };
+    const notice = readVoyaStayPrivacyNotice(data);
+    if (!notice) return disabledRequestConfig;
+    return {
+      requestsEnabled: Boolean(readVoyaStayRequestSecret()) && isVoyaStayEdgeLimitConfigured(),
+      privacyNoticeUrl: notice.url,
+      privacyNoticeVersion: notice.version,
+    };
   } catch (cause) {
     reportPublicCatalogFailure("voya_stay.request_config.read", cause);
     return disabledRequestConfig;

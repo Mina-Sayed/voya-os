@@ -1,5 +1,7 @@
+import type { VoyaStayStorefrontReadiness } from "@/features/properties/voya-stay-storefront-readiness";
+import { isVoyaStayEdgeLimitConfigured, readVoyaStayRequestSecret } from "@/lib/stay/request-config";
 import { requireWorkspaceMembership } from "@/features/auth/require-workspace-membership";
-import { throwWorkspaceOperationError } from "@/features/auth/workspace-context";
+import { reportWorkspaceActionFailure, throwWorkspaceOperationError } from "@/features/auth/workspace-context";
 import { PropertiesPage, type PropertyListItem, type PropertyOwnerChoice } from "@/features/properties/properties-page";
 import type { VoyaStayPublication } from "@/features/properties/voya-stay-publication-form";
 import { WorkspaceShell } from "@/features/workspace/workspace-shell";
@@ -175,6 +177,23 @@ async function loadVoyaStayPublicationStates(membership: Awaited<ReturnType<type
   }));
 }
 
+async function loadVoyaStayStorefrontReadiness(
+  membership: Awaited<ReturnType<typeof requireWorkspaceMembership>>,
+): Promise<VoyaStayStorefrontReadiness | null> {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("get_voya_stay_storefront_readiness_v1", {
+    p_organization_id: membership.organizationId,
+  }).maybeSingle();
+  if (error || !data) {
+    if (error) reportWorkspaceActionFailure("workspace.voya_stay.readiness.read", error);
+    return null;
+  }
+  return {
+    ...data as Omit<VoyaStayStorefrontReadiness, "requestRuntimeConfigured">,
+    requestRuntimeConfigured: Boolean(readVoyaStayRequestSecret()) && isVoyaStayEdgeLimitConfigured(),
+  };
+}
+
 function parsePropertyCursor(value: string | string[] | undefined): Readonly<{ createdAt: string; id: string }> | null {
   if (typeof value !== "string" || value.length > 160) return null;
   const separator = value.lastIndexOf("|");
@@ -195,10 +214,11 @@ export default async function PropertiesWorkspacePage({
   const membership = await requireWorkspaceMembership();
   const canPublishStay = ["owner", "manager"].includes(membership.role);
   const canReadStayState = canPublishStay || membership.role === "operations";
-  const [pageData, ownerChoices, stayPublicationStates] = await Promise.all([
+  const [pageData, ownerChoices, stayPublicationStates, stayReadiness] = await Promise.all([
     loadProperties(membership, cursor),
     loadPropertyOwnerChoices(membership),
     canReadStayState ? loadVoyaStayPublicationStates(membership) : Promise.resolve([]),
+    canPublishStay ? loadVoyaStayStorefrontReadiness(membership) : Promise.resolve(undefined),
   ]);
   const stayByPropertyId = new Map(stayPublicationStates.map((listing) => [listing.propertyId, listing]));
   const properties = pageData.properties.map((property) => {
@@ -206,5 +226,5 @@ export default async function PropertiesWorkspacePage({
     return stayListing ? { ...property, stayListing } : property;
   });
   const canManage = ["owner", "manager", "operations"].includes(membership.role);
-  return <WorkspaceShell activeHref="/workspace/properties" organizationName={membership.organizationName} role={membership.role}><PropertiesPage archiveProperty={canManage ? archivePropertyAction : undefined} assignPropertyOwner={canManage ? assignPropertyOwnerAction : undefined} canManage={canManage} createProperty={canManage ? createPropertyAction : undefined} nextCursor={pageData.nextCursor} ownerChoices={ownerChoices} properties={properties} publishStayListing={canPublishStay ? publishPropertyOnStayAction : undefined} retryStayMediaCleanup={canReadStayState ? retryVoyaStayMediaCleanupAction : undefined} unpublishStayListing={canPublishStay ? unpublishPropertyFromStayAction : undefined} updateProperty={canManage ? updatePropertyAction : undefined} uploadPropertyImage={canManage ? uploadPropertyImageAction : undefined} /></WorkspaceShell>;
+  return <WorkspaceShell activeHref="/workspace/properties" organizationName={membership.organizationName} role={membership.role}><PropertiesPage archiveProperty={canManage ? archivePropertyAction : undefined} assignPropertyOwner={canManage ? assignPropertyOwnerAction : undefined} canManage={canManage} createProperty={canManage ? createPropertyAction : undefined} nextCursor={pageData.nextCursor} ownerChoices={ownerChoices} properties={properties} stayReadiness={stayReadiness} publishStayListing={canPublishStay && stayReadiness?.storefront_enabled !== false ? publishPropertyOnStayAction : undefined} retryStayMediaCleanup={canReadStayState ? retryVoyaStayMediaCleanupAction : undefined} unpublishStayListing={canPublishStay ? unpublishPropertyFromStayAction : undefined} updateProperty={canManage ? updatePropertyAction : undefined} uploadPropertyImage={canManage ? uploadPropertyImageAction : undefined} /></WorkspaceShell>;
 }

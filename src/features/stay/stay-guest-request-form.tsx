@@ -11,6 +11,7 @@ export function StayGuestRequestForm({
   initialCheckIn = "",
   initialCheckOut = "",
   initialGuests = 1,
+  maxGuests = 50,
   privacyNoticeUrl,
   privacyNoticeVersion,
 }: Readonly<{
@@ -18,6 +19,7 @@ export function StayGuestRequestForm({
   initialCheckIn?: string;
   initialCheckOut?: string;
   initialGuests?: number;
+  maxGuests?: number;
   privacyNoticeUrl: string;
   privacyNoticeVersion: string;
 }>) {
@@ -49,6 +51,14 @@ export function StayGuestRequestForm({
       return;
     }
 
+    if (!event.currentTarget.reportValidity()) return;
+    const checkIn = String(formData.get("check_in") ?? "");
+    const checkOut = String(formData.get("check_out") ?? "");
+    if (checkOut <= checkIn) {
+      setErrorMessage("اختَر تاريخ مغادرة بعد تاريخ الوصول.");
+      event.currentTarget.querySelector<HTMLInputElement>('[name="check_out"]')?.focus();
+      return;
+    }
     const guestsRaw = String(formData.get("guests") ?? "");
     setIsPending(true);
     try {
@@ -61,8 +71,8 @@ export function StayGuestRequestForm({
           name: formData.get("name"),
           phone,
           email,
-          check_in: formData.get("check_in"),
-          check_out: formData.get("check_out"),
+          check_in: checkIn,
+          check_out: checkOut,
           guests: Number(guestsRaw),
           message: formData.get("message"),
           consent,
@@ -71,7 +81,7 @@ export function StayGuestRequestForm({
           company: formData.get("company"),
         }),
       });
-      const result = await response.json() as Partial<Receipt> & { message?: unknown; code?: string; notice?: { url?: string; version?: string } };
+      const result = await response.json().catch(() => ({})) as Partial<Receipt> & { message?: unknown; code?: string; notice?: { url?: string; version?: string } };
       if (!response.ok || result.status !== "received" || typeof result.message !== "string") {
         if (response.status === 409) {
           setIdempotencyKey(crypto.randomUUID());
@@ -124,8 +134,9 @@ export function StayGuestRequestForm({
           <input defaultValue={initialCheckOut} disabled={isPending} id={`${consentId}-check-out`} name="check_out" required type="date" />
         </label>
         <label htmlFor={`${consentId}-guests`}>
-          عدد الضيوف
-          <input defaultValue={initialGuests} disabled={isPending} id={`${consentId}-guests`} max="50" min="1" name="guests" required type="number" />
+          <span id={`${consentId}-guests-label`}>عدد الضيوف</span>
+          <input aria-labelledby={`${consentId}-guests-label`} aria-describedby={`${consentId}-capacity`} defaultValue={initialGuests <= maxGuests ? initialGuests : ""} disabled={isPending} id={`${consentId}-guests`} max={maxGuests} min="1" name="guests" required type="number" />
+          <span id={`${consentId}-capacity`}>حتى {maxGuests} ضيوف</span>
         </label>
         <label className={styles.guestRequestMessage} htmlFor={`${consentId}-message`}>
           رسالة للفريق <span>(اختياري)</span>

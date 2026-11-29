@@ -78,6 +78,33 @@ and retention decision, request-rate-limit secret, and provider verification.
    deferred; this would bypass the approved V1 staff review and requires
    separate pricing, payment, cancellation, and inventory-hold decisions.
 
+## Launch sequence
+
+1. Apply the forward launch-readiness migration before deploying its web build.
+   Verify the new read and request-budget RPCs in staging first.
+2. Designate the one approved organization in the storefront singleton and enable
+   the catalog with guest requests disabled. Review current values before
+   changing the singleton. Keep the original property bucket private.
+3. As an owner or manager with MFA, publish one approved listing and only its
+   approved photos. Confirm the readiness summary and test search, multiple
+   pages, and the exact public URL on desktop and mobile.
+4. Publish the approved privacy notice at its HTTPS URL, record its version and
+   retention rules, provision the server-only request secret, and install and
+   verify the edge limit on POST `/api/stay/requests`. Set
+   `VOYA_STAY_EDGE_RATE_LIMIT_ENABLED=1` after edge verification. The app also
+   requires the database budget to admit each request. This budget stores keyed
+   source fingerprints and storefront counters in five-minute windows, with
+   limits of 20 per source and 120 per storefront. Old windows are removed on
+   admitted traffic. The existing per-contact limit still applies.
+5. Enable requests in staging and send a synthetic, consented request. Verify
+   the matching CRM lead, property, dates, party and notice version. Replay the
+   same request key and verify a single lead and no occupancy or booking write.
+   Check that invalid or unapproved listings remain unavailable.
+6. Repeat with the approved configuration in production after release approval.
+   If intake needs to pause, turn off the request switch first. Turning off the
+   catalog hides listings immediately. Unpublish affected listings to remove
+   their public image derivatives through the existing cleanup flow.
+
 ## Verification target
 
 Disposable database tests cover tenant/role/AAL2 denial, anonymous table and

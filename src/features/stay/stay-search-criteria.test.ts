@@ -17,6 +17,7 @@ describe("public stay search criteria", () => {
   it.each([
     { check_in: "2027-02-30", check_out: "2027-03-02" },
     { check_in: "2027-03-01", check_out: "2027-03-01" },
+    { check_in: "2000-01-01", check_out: "2000-01-03" },
     { guests: "0" },
     { guests: "51" },
     { bedrooms: "-1" },

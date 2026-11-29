@@ -6,6 +6,7 @@ import { PropertyEditForm } from "./property-edit-form";
 import { PropertyOwnerAssignmentForm } from "./property-owner-assignment-form";
 import type { PropertyMutationAction } from "./property-command-state";
 import { PropertyImageUploadForm, type PropertyImageUploadAction } from "./property-image-upload-form";
+import { VoyaStayStorefrontReadinessPanel, type VoyaStayStorefrontReadiness } from "./voya-stay-storefront-readiness";
 import { VoyaStayMediaCleanupForm, VoyaStayPublicationForm, type VoyaStayPublication } from "./voya-stay-publication-form";
 
 export type PropertyListItem = Readonly<{
@@ -57,6 +58,7 @@ type PropertiesPageProps = Readonly<{
   archiveProperty?: PropertyMutationAction;
   uploadPropertyImage?: PropertyImageUploadAction;
   publishStayListing?: PropertyMutationAction;
+  stayReadiness?: VoyaStayStorefrontReadiness | null;
   unpublishStayListing?: PropertyMutationAction;
   retryStayMediaCleanup?: PropertyMutationAction;
   assignPropertyOwner?: PropertyMutationAction;
@@ -75,7 +77,7 @@ function formatCreatedAt(createdAt: string) {
   return new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "short", year: "numeric" }).format(new Date(createdAt));
 }
 
-export function PropertiesPage({ properties, createProperty, updateProperty, archiveProperty, uploadPropertyImage, publishStayListing, unpublishStayListing, retryStayMediaCleanup, assignPropertyOwner, ownerChoices = [], canManage = false, nextCursor }: PropertiesPageProps) {
+export function PropertiesPage({ properties, createProperty, updateProperty, archiveProperty, uploadPropertyImage, publishStayListing, unpublishStayListing, retryStayMediaCleanup, assignPropertyOwner, ownerChoices = [], canManage = false, nextCursor, stayReadiness }: PropertiesPageProps) {
   return (
     <main className="min-h-screen bg-canvas px-4 py-5 text-ink sm:px-8 sm:py-8 lg:px-12">
       <div className="mx-auto max-w-5xl">
@@ -96,6 +98,8 @@ export function PropertiesPage({ properties, createProperty, updateProperty, arc
             <span className="pb-1 text-xs text-muted">عقار معروض في هذه الصفحة</span>
           </div>
         </header>
+
+        {stayReadiness !== undefined ? <VoyaStayStorefrontReadinessPanel readiness={stayReadiness} /> : null}
 
         {createProperty ? <div className="mt-6"><PropertyCreateForm createProperty={createProperty} /></div> : null}
 

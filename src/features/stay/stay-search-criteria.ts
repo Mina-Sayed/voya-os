@@ -21,7 +21,8 @@ export function parseStaySearchCriteria(searchParams: URLSearchParams): StaySear
   const rawCheckIn = searchParams.get("check_in")?.trim() ?? "";
   const rawCheckOut = searchParams.get("check_out")?.trim() ?? "";
   if ((rawCheckIn === "") !== (rawCheckOut === "")) return null;
-  if (rawCheckIn && (!isIsoCalendarDate(rawCheckIn) || !isIsoCalendarDate(rawCheckOut) || rawCheckIn >= rawCheckOut)) return null;
+  if (rawCheckIn && (!isIsoCalendarDate(rawCheckIn) || !isIsoCalendarDate(rawCheckOut) || rawCheckIn >= rawCheckOut
+    || rawCheckIn < new Date().toISOString().slice(0, 10))) return null;
   const guests = optionalBoundedInteger(searchParams.get("guests"), 1, 50);
   const bedrooms = optionalBoundedInteger(searchParams.get("bedrooms"), 0, 100);
   if (guests === "invalid" || bedrooms === "invalid") return null;
@@ -32,4 +33,24 @@ export function parseStaySearchCriteria(searchParams: URLSearchParams): StaySear
     guests,
     bedrooms,
   };
+}
+
+export function staySearchQuery(criteria: StaySearchCriteria, after?: string): string {
+  const query = new URLSearchParams();
+  if (criteria.destination !== null) query.set("destination", criteria.destination);
+  if (criteria.checkIn !== null) query.set("check_in", criteria.checkIn);
+  if (criteria.checkOut !== null) query.set("check_out", criteria.checkOut);
+  if (criteria.guests !== null) query.set("guests", String(criteria.guests));
+  if (criteria.bedrooms !== null) query.set("bedrooms", String(criteria.bedrooms));
+  if (after) query.set("after", after);
+  return query.size ? `?${query.toString()}` : "";
+}
+
+export function toStaySearchParams(raw: Record<string, string | string[] | undefined>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") params.set(key, value);
+    else if (Array.isArray(value)) value.forEach((item) => params.append(key, item));
+  }
+  return params;
 }

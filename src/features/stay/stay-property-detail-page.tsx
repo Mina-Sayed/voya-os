@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, BadgeInfo, Images, MapPin, ShieldCheck } from "lucide-react";
 import type { StayDemoExample } from "./stay-demo-content";
 import { stayDemoExamples } from "./stay-demo-content";
-import { StayDemoGallery } from "./stay-demo-gallery";
+import { StayGallery } from "./stay-gallery";
 import { StaySiteFrame } from "./voya-stay-home-page";
 import styles from "./stay-search-pages.module.css";
 import homeStyles from "./stay-home-page.module.css";
@@ -49,7 +49,7 @@ export function StayPropertyDetailPage({
         </header>
 
         <div className={styles.detailGrid}>
-          <StayDemoGallery images={galleryImages} initialIndex={activeIndex} />
+          <StayGallery illustrative images={galleryImages} initialIndex={activeIndex} />
 
           <aside aria-labelledby="detail-information-title" className={styles.detailNotice}>
             <span aria-hidden="true" className={styles.detailNoticeIcon}>
