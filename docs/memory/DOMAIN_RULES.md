@@ -127,6 +127,7 @@ Invariants:
 - Property owners are tenant-scoped party records with phone/WhatsApp/email, preferred contact method, notes, status, and version. Their V1 edit/archive/restore commands are role-gated and audited.
 - Ownership periods are half-open, tenant-qualified, and exclusion-protected. New assignments require an active owner and an unarchived property; the database wins under concurrent overlap.
 - Property images use a private storage boundary: only JPEG/PNG/WebP, at most 10 MiB each and 20 active images per property; metadata registration and signed retrieval require tenant membership. Public URLs are not a product contract.
+- The CRM property form accepts multiple images and uploads each in a separate request. The form limits uploads to 4 MiB per image for the Vercel request envelope. Retrying a partial upload resubmits only the failed images using their original keys unless a key conflict requires replacement.
 
 ## Approvals (generic foundation + booking use)
 
