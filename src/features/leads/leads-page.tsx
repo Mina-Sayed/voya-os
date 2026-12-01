@@ -1,3 +1,4 @@
+import { CrmRecordAction } from "@/features/crm/crm-record-action";
 import { Archive, CircleAlert, CircleCheck, Clock3, History, RadioTower, ShieldCheck } from "lucide-react";
 import { LeadCreateForm, type LeadCreateAction } from "./lead-create-form";
 import { LeadActivityForm, LeadArchiveForm, LeadConvertForm, LeadDetailsSummary, LeadEditForm, LeadFollowUpCompleteForm, LeadFollowUpForm } from "./lead-command-forms";
@@ -60,10 +61,10 @@ function LeadCard({ lead, timeZone, updateLead, archiveLead, deleteLead, createA
     {lead.duplicateWarning ? <p className="mt-3 flex items-start gap-1.5 rounded-lg border border-[#ead7a8] bg-[#fff8e9] p-2.5 text-[10px] leading-5 text-[#85652e]"><CircleAlert className="mt-0.5 size-3.5 shrink-0" />يوجد طلب آخر بوسيلة اتصال مشابهة. راجع السجل يدويًا قبل الدمج أو التحويل.</p> : null}
     <LeadDetailsSummary lead={lead} />
     <details className="mt-4 border-t border-line pt-3"><summary className="cursor-pointer text-[11px] font-bold text-tide">آخر 10 أنشطة وأقرب 10 متابعات ({activities.length} / {followUps.length})</summary><div className="mt-3"><ActivityTimeline activities={activities} timeZone={timeZone} /><FollowUpQueue completeFollowUp={completeFollowUp} followUps={followUps} timeZone={timeZone} />{createActivity ? <LeadActivityForm createActivity={createActivity} leadId={lead.id} /> : null}{createFollowUp ? <LeadFollowUpForm createFollowUp={createFollowUp} leadId={lead.id} /> : null}</div></details>
-    {!archived && updateLead ? <details className="mt-3 border-t border-line pt-3"><summary className="cursor-pointer inline-flex items-center gap-1.5 text-[11px] font-bold text-tide"><ClipboardEditIcon />تعديل بيانات الطلب</summary><LeadEditForm lead={lead} timeZone={timeZone} updateLead={updateLead} /></details> : null}
+    {!archived && updateLead ? <details className="mt-3 border-t border-line pt-3"><CrmRecordAction intent="edit"><ClipboardEditIcon />تعديل بيانات الطلب</CrmRecordAction><LeadEditForm lead={lead} timeZone={timeZone} updateLead={updateLead} /></details> : null}
     {!archived && convertLead && !lead.convertedClientId && lead.status !== "lost" ? <LeadConvertForm convertLead={convertLead} leadId={lead.id} /> : null}
-    {!archived && archiveLead ? <details className="mt-3"><summary className="cursor-pointer text-[10px] font-bold text-[#9f493c]">أرشفة الطلب</summary><LeadArchiveForm archiveLead={archiveLead} lead={lead} /></details> : null}
-    {deleteLead ? <details className="mt-3 border-t border-line pt-3"><summary className="cursor-pointer text-[10px] font-bold text-[#9f493c]">حذف الطلب نهائيًا (للمالك فقط)</summary><CrmDeleteForm deleteRecord={deleteLead} kind="lead" recordId={lead.id} recordName={leadDisplayName(lead)} version={lead.version ?? 1} /></details> : null}
+    {!archived && archiveLead ? <details className="mt-3"><CrmRecordAction intent="archive">أرشفة الطلب</CrmRecordAction><LeadArchiveForm archiveLead={archiveLead} lead={lead} /></details> : null}
+    {deleteLead ? <details className="mt-3 border-t border-line pt-3"><CrmRecordAction intent="delete">حذف الطلب نهائيًا (للمالك فقط)</CrmRecordAction><CrmDeleteForm deleteRecord={deleteLead} kind="lead" recordId={lead.id} recordName={leadDisplayName(lead)} version={lead.version ?? 1} /></details> : null}
   </article>;
 }
 

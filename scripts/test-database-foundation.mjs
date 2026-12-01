@@ -776,6 +776,7 @@ const postPr13Migrations = [
   "20261118204400_booking_approval_queue.sql",
   "20261118204500_whatsapp_media_review_projection.sql",
   "20261129050000_voya_stay_launch_readiness.sql",
+  "20261201050000_workspace_audit_demo_activity.sql",
   "20261016200000_close_legacy_auth_rate_limit_overloads.sql",
 ];
 const postRemediationMigrations = new Set([
@@ -1059,6 +1060,7 @@ executePsql(["-f", "supabase/tests/pr12_ai_data_entry_review_regressions.sql"]);
 executePsql(["-f", "supabase/tests/operations_tasks.sql"]);
 executePsql(["-f", "supabase/tests/system_health.sql"]);
 executePsql(["-f", "supabase/tests/audit_activity_filters.sql"]);
+executePsql(["-f", "supabase/tests/workspace_audit_demo_activity.sql"]);
 executePsql(["-f", "supabase/tests/transport_operations.sql"]);
 executePsql(["-f", "supabase/tests/organization_onboarding_team.sql"]);
 executePsql(["-f", "supabase/tests/commercial_booking_v1.sql"]);

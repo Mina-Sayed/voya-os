@@ -1,5 +1,6 @@
 "use client";
 
+import { CrmRecordAction } from "@/features/crm/crm-record-action";
 import { CalendarClock, CalendarPlus, CheckCircle2, CircleAlert, Clock3, LogIn, LogOut, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
@@ -100,7 +101,7 @@ function CancellationRequest({ bookingId, label, action }: Readonly<{ bookingId:
   const [state, formAction, pending] = useActionState(action, initialState);
   const { formRef, idempotencyKey } = useCommandForm(state);
   return <details className="mt-3 rounded-xl border border-line p-3">
-    <summary className="cursor-pointer text-xs font-bold text-coral">{label}</summary>
+    <CrmRecordAction intent="archive">{label}</CrmRecordAction>
     <form action={formAction} className="mt-3" ref={formRef}>
       <input name="booking_id" type="hidden" value={bookingId} />
       <input name="idempotency_key" type="hidden" value={idempotencyKey} />
