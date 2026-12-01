@@ -18,6 +18,7 @@ vi.mock("./workspace-context", () => ({
 }));
 
 import { signOutAction } from "./sign-out-action";
+import { signOutAllSessionsAction } from "./session-controls";
 
 afterEach(() => vi.clearAllMocks());
 
@@ -52,5 +53,25 @@ describe("signOutAction", () => {
     expect(mocks.deleteCookie).toHaveBeenCalledWith("voya-organization-id");
     expect(mocks.redirect).toHaveBeenCalledWith("/sign-in");
     expect(mocks.reportFailure).toHaveBeenCalledWith("auth.sign_out", expect.any(Error));
+  });
+});
+
+describe("signOutAllSessionsAction", () => {
+  it("only redirects to sign-in after the provider confirms global sign-out", async () => {
+    const signOut = vi.fn().mockResolvedValue({ error: null });
+    mocks.createServerSupabaseClient.mockResolvedValue({ auth: { signOut } });
+    await signOutAllSessionsAction();
+    expect(signOut).toHaveBeenCalledWith({ scope: "global" });
+    expect(mocks.deleteCookie).toHaveBeenCalledWith("voya-organization-id");
+    expect(mocks.redirect).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("shows an error and leaves the workspace available if global sign-out fails", async () => {
+    const error = new Error("provider unavailable");
+    mocks.createServerSupabaseClient.mockResolvedValue({ auth: { signOut: vi.fn().mockResolvedValue({ error }) } });
+    await signOutAllSessionsAction();
+    expect(mocks.reportFailure).toHaveBeenCalledWith("auth.sign_out_all", error);
+    expect(mocks.deleteCookie).not.toHaveBeenCalled();
+    expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith("/workspace/security?signout=failed");
   });
 });

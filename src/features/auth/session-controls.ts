@@ -9,11 +9,11 @@ export async function signOutAllSessionsAction(): Promise<never> {
   try {
     const client = await createServerSupabaseClient();
     const { error } = await client.auth.signOut({ scope: "global" });
-    if (error) reportWorkspaceActionFailure("auth.sign_out_all", error);
+    if (error) throw error;
   } catch (error) {
     reportWorkspaceActionFailure("auth.sign_out_all", error);
-  } finally {
-    (await cookies()).delete(ORGANIZATION_COOKIE);
-    redirect("/sign-in");
+    return redirect("/workspace/security?signout=failed");
   }
+  (await cookies()).delete(ORGANIZATION_COOKIE);
+  redirect("/sign-in");
 }
