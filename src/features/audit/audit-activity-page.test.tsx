@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { AuditActivityPage } from "./audit-activity-page";
+import type { AuditDemoAction } from "./audit-demo-selection-form";
 
 describe("AuditActivityPage", () => {
   const filters = { from: "", to: "", actorMembershipId: "", action: "", resourceType: "", demoView: "exclude" } as const;
@@ -28,6 +29,7 @@ describe("AuditActivityPage", () => {
     expect(screen.getByText("إضافة حظر توفر")).toBeInTheDocument();
     expect(screen.getByText("نجح")).toBeInTheDocument();
     expect(screen.queryByText("إظهار نشاط الديمو فقط")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "مسح من العرض" })).not.toBeInTheDocument();
   });
 
   it("renders filter controls and redacted change details", () => {
@@ -44,6 +46,23 @@ describe("AuditActivityPage", () => {
     expect(screen.getByText("لا توجد أحداث مرئية ضمن الفلاتر والصلاحيات")).toBeInTheDocument();
   });
 
+  it("lets the owner remove one eligible event without selecting it first", async () => {
+    const setDemo = vi.fn<AuditDemoAction>(async () => ({ success: true, message: "" }));
+    render(<AuditActivityPage
+      events={[event, { ...event, id: "protected", canClassifyDemo: false }]}
+      filters={filters}
+      members={members}
+      setDemo={setDemo}
+    />);
+
+    const remove = screen.getByRole<HTMLButtonElement>("button", { name: "مسح من العرض" });
+    fireEvent.submit(remove.form!);
+    await waitFor(() => expect(setDemo).toHaveBeenCalledOnce());
+    const [, form] = setDemo.mock.calls[0];
+    expect(form.getAll("eventId")).toEqual(["audit-a"]);
+    expect(form.get("operation")).toBe("mark");
+  });
+
   it("selects eligible events in the owner's demo view for restoration", () => {
     render(<AuditActivityPage
       events={[{ ...event, isDemo: true }, { ...event, id: "protected", canClassifyDemo: false }]}
@@ -57,6 +76,8 @@ describe("AuditActivityPage", () => {
     const selection = screen.getByRole<HTMLInputElement>("checkbox", { name: "اختيار الحدث" });
     expect(selection).toBeChecked();
     expect(new FormData(selection.form!).getAll("eventId")).toEqual(["audit-a"]);
+    const restore = screen.getByRole<HTMLButtonElement>("button", { name: "إرجاع للعرض" });
+    expect(new FormData(restore.form!).get("operation")).toBe("restore");
     expect(screen.getByRole("button", { name: "إعادة المختار لسجل النشاط" })).toBeInTheDocument();
   });
 });
