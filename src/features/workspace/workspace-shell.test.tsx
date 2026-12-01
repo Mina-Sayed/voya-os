@@ -40,3 +40,13 @@ test("hides restricted navigation links for a viewer while preserving safe reads
   expect(screen.queryByRole("link", { name: "مركز الذكاء" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "صندوق واتساب" })).not.toBeInTheDocument();
 });
+
+test("operations can open their CRM leads workspace from the navigation", () => {
+  render(
+    <WorkspaceShell activeHref="/workspace" organizationName="فُويا للاختبار" role="operations">
+      <h1>لوحة التشغيل</h1>
+    </WorkspaceShell>,
+  );
+
+  expect(screen.getByRole("link", { name: "العملاء المحتملون" })).toHaveAttribute("href", "/workspace/leads");
+});

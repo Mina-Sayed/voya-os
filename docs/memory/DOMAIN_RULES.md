@@ -43,7 +43,7 @@ Representative verified gates:
 
 | Capability | Typical allowed roles (code/RPC) |
 |---|---|
-| Leads workspace | owner, manager, sales_agent |
+| Leads workspace in navigation | owner, manager, sales_agent, operations |
 | CRM permanent delete (one unlinked lead/client) | owner only; requires AAL2, exact typed name and expected version. FK RESTRICT blocks linked records; archive remains the safe alternative. |
 | Booking draft / lifecycle UI | owner, manager, sales_agent, operations |
 | Decide booking approval | owner, manager (and not same as requester) |
