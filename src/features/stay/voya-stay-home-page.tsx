@@ -17,6 +17,7 @@ import {
 import { StaySearchForm } from "./stay-search-form";
 import { stayDemoExamples } from "./stay-demo-content";
 import { StayConceptCard } from "./stay-concept-card";
+import { stayDemoModeEnabled } from "./stay-demo-mode";
 import { StayPublicListingCard } from "./stay-public-listing-card";
 import type { VoyaStayPublicListing } from "@/lib/stay/public-catalog";
 import styles from "./stay-home-page.module.css";
@@ -201,6 +202,7 @@ function SectionHeading({
 
 function FeaturedStaysSection({ listings }: Readonly<{ listings: readonly VoyaStayPublicListing[] }>) {
   const hasPublishedListings = listings.length > 0;
+  const showExamples = !hasPublishedListings && stayDemoModeEnabled(process.env);
   return (
     <section aria-labelledby="featured-title" className={styles.featuredSection} id="featured">
       <div className={styles.sectionInner}>
@@ -210,15 +212,15 @@ function FeaturedStaysSection({ listings }: Readonly<{ listings: readonly VoyaSt
           id="featured-title"
           title={hasPublishedListings ? "إقامات مختارة لرحلتك" : "استكشف الإقامات المنشورة"}
         />
-        {hasPublishedListings ? <div className={styles.conceptGrid}>{listings.map((listing, index) => <StayPublicListingCard eager={index === 0} key={listing.slug} listing={listing} />)}</div> : (
+        {hasPublishedListings ? <div className={styles.conceptGrid}>{listings.map((listing, index) => <StayPublicListingCard eager={index === 0} key={listing.slug} listing={listing} />)}</div> : showExamples ? (
           <div className={styles.conceptGrid}>
             {stayDemoExamples.map((example) => <StayConceptCard example={example} key={example.slug} />)}
           </div>
-        )}
+        ) : null}
         <div className={styles.featuredFooter}>
-          <p className={styles.sectionDisclaimer}>
-            {hasPublishedListings ? "لا تظهر الإقامة إلا بعد اعتماد معلوماتها وصورها. التوفر إرشادي ولا يؤكد الحجز." : "هذه صور توضيحية فقط؛ لا تمثل وحدات أو أسعاراً أو توافراً حقيقياً."}
-          </p>
+          {hasPublishedListings || showExamples ? <p className={styles.sectionDisclaimer}>
+            {hasPublishedListings ? "التوفر إرشادي ويحتاج مراجعة الفريق." : "هذه صور توضيحية فقط؛ لا تمثل وحدات أو أسعاراً أو توافراً حقيقياً."}
+          </p> : null}
           <Link className={styles.featuredMore} href="/stay/search">
             استكشف الإقامات
             <ArrowLeft aria-hidden="true" className={styles.inlineIcon} />

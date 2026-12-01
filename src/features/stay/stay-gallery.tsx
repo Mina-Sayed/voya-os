@@ -4,18 +4,20 @@ import Image from "next/image";
 import { useState } from "react";
 import styles from "./stay-search-pages.module.css";
 
-export type StayDemoGalleryImage = Readonly<{
+export type StayGalleryImage = Readonly<{
   src: string;
   alt: string;
   title: string;
 }>;
 
-export function StayDemoGallery({
+export function StayGallery({
   images,
   initialIndex = 0,
+  illustrative = false,
 }: Readonly<{
-  images: readonly StayDemoGalleryImage[];
+  images: readonly StayGalleryImage[];
   initialIndex?: number;
+  illustrative?: boolean;
 }>) {
   const safeInitialIndex = Math.min(Math.max(initialIndex, 0), images.length - 1);
   const [activeIndex, setActiveIndex] = useState(safeInitialIndex);
@@ -24,37 +26,38 @@ export function StayDemoGallery({
   if (!activeImage) return null;
 
   return (
-    <div aria-label="معرض الصور التوضيحية" className={styles.gallery} role="group">
+    <div aria-label={illustrative ? "معرض الصور التوضيحية" : "معرض صور الإقامة"} className={styles.gallery} role="group">
       <figure className={styles.galleryFigure}>
         <div className={styles.galleryMainImage}>
           <Image
             alt={activeImage.alt}
             className={styles.galleryImage}
             fill
-            preload
+            preload={activeIndex === safeInitialIndex}
+            unoptimized={!illustrative}
             sizes="(max-width: 900px) 92vw, 62vw"
             src={activeImage.src}
           />
-          <span className={styles.galleryDemoLabel}>صورة توضيحية</span>
+          {illustrative ? <span className={styles.galleryDemoLabel}>صورة توضيحية</span> : null}
         </div>
         <figcaption aria-live="polite" className={styles.galleryCaption}>
-          {activeImage.title} · صورة ضمن المعاينة فقط
+          {activeImage.title}{illustrative ? " · صورة ضمن المعاينة فقط" : ""}
         </figcaption>
       </figure>
-      <div aria-label="اختيار صورة توضيحية" className={styles.galleryThumbs}>
+      {images.length > 1 ? <div aria-label={illustrative ? "اختيار صورة توضيحية" : "اختيار صورة للإقامة"} className={styles.galleryThumbs} role="group">
         {images.map((image, index) => (
           <button
-            aria-label={`عرض صورة توضيحية: ${image.title}`}
+            aria-label={illustrative ? `عرض صورة توضيحية: ${image.title}` : `عرض ${image.title}`}
             aria-pressed={activeIndex === index}
             className={`${styles.galleryThumb} ${activeIndex === index ? styles.galleryThumbActive : ""}`}
             key={image.src}
             onClick={() => setActiveIndex(index)}
             type="button"
           >
-            <Image alt="" fill sizes="120px" src={image.src} />
+            <Image alt="" fill sizes="120px" src={image.src} unoptimized={!illustrative} />
           </button>
         ))}
-      </div>
+      </div> : null}
     </div>
   );
 }

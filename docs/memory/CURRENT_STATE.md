@@ -1,5 +1,11 @@
 # Current state
 
+## VOYA Stay launch readiness — 2026-11-29
+
+- **Checkout candidate:** Public search pages approved listings by slug and preserves filters into listing details and initial guest request fields. Exact detail lookup is independent of the search result limit. Live details display every approved derivative.
+- **Checkout candidate:** Properties shows an AAL2 owner/manager readiness summary for the current organization. The public request route checks a shared, short-lived database budget before CRM intake. See [ADR-023](../adr/ADR-023-voya-stay-public-catalog-and-guest-requests.md) for the launch sequence.
+- **Verified — managed read, 2026-11-29:** Production and staging had no designated Stay organization and both storefront and request switches were off. The new launch-readiness migration has only been tested on a disposable database in this change.
+
 ## Production audit remediation candidate — 2026-11-19
 
 - **Checkout:** Versioned availability edits and deletes, exact approval-bound cancellation, a pending approval queue with cursor pagination, and organization approval readiness are in the remediation branch.

@@ -520,7 +520,8 @@ test("VOYA Stay staff publishing leads to a public guest request and a reviewabl
   await page.screenshot({ path: resolve(visualArtifacts, "voya-stay-live-search-e2e-1440x900.png"), fullPage: true });
   expect(await page.locator("body").innerText()).not.toContain("E2E-BOOKING");
   await publicCard.getByRole("link", { name: "عرض تفاصيل الإقامة" }).click();
-  await expect(page).toHaveURL(new RegExp(`/stay/property/${publicSlug}$`, "u"));
+  await expect(page).toHaveURL((url) => url.pathname === `/stay/property/${publicSlug}`
+    && url.searchParams.get("check_in") === "2027-04-10" && url.searchParams.get("guests") === "2");
   await expect(page.getByRole("heading", { name: propertyTitle })).toBeVisible();
   await expect(page.getByRole("link", { name: "إشعار الخصوصية" })).toHaveAttribute("href", "https://privacy.example.test/voya-stay");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -528,9 +529,9 @@ test("VOYA Stay staff publishing leads to a public guest request and a reviewabl
 
   await page.getByLabel("الاسم الكامل").fill(guestName);
   await page.getByLabel(/رقم الهاتف/u).fill("01012345678");
-  await page.getByLabel("تاريخ الوصول").fill("2027-04-10");
-  await page.getByLabel("تاريخ المغادرة").fill("2027-04-13");
-  await page.getByLabel("عدد الضيوف").fill("2");
+  await expect(page.getByLabel("تاريخ الوصول")).toHaveValue("2027-04-10");
+  await expect(page.getByLabel("تاريخ المغادرة")).toHaveValue("2027-04-13");
+  await expect(page.getByRole("spinbutton", { name: "عدد الضيوف" })).toHaveValue("2");
   const requestConsent = page.getByRole("checkbox", { name: /أوافق أن تتواصل VOYA/u });
   await requestConsent.focus();
   await page.keyboard.press("Space");

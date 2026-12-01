@@ -775,6 +775,7 @@ const postPr13Migrations = [
   "20261118204300_booking_cancellation_workflow.sql",
   "20261118204400_booking_approval_queue.sql",
   "20261118204500_whatsapp_media_review_projection.sql",
+  "20261129050000_voya_stay_launch_readiness.sql",
   "20261016200000_close_legacy_auth_rate_limit_overloads.sql",
 ];
 const postRemediationMigrations = new Set([

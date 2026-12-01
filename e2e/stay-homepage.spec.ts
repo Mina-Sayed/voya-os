@@ -2,6 +2,9 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
+const arrivalDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+const departureDate = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+
 const artifactsDirectory = resolve(process.cwd(), "artifacts/ui");
 
 test("captures the responsive homepage and verifies its public GET search", async ({ page }) => {
@@ -72,15 +75,15 @@ test("captures the responsive homepage and verifies its public GET search", asyn
   await expect(destination).toBeFocused();
 
   await destination.fill("القاهرة");
-  await arrival.fill("2026-10-10");
-  await departure.fill("2026-10-12");
+  await arrival.fill(arrivalDate);
+  await departure.fill(departureDate);
   await guests.focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(guests).toHaveValue("2");
   await page.getByRole("button", { name: "ابحث عن إقامة" }).click();
-  await expect(page).toHaveURL(/\/stay\/search\?destination=.*check_in=2026-10-10/u);
+  await expect(page).toHaveURL(url => url.pathname === "/stay/search" && url.searchParams.get("check_in") === arrivalDate);
   await expect(page.getByRole("heading", { name: "مساحات للإلهام البصري" })).toBeVisible();
 
   await page.locator("summary[aria-label='فتح قائمة الموقع']").click();

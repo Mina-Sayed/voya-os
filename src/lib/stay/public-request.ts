@@ -96,6 +96,10 @@ function keyedFingerprint(secret: string, domain: string, values: readonly unkno
   return createHmac("sha256", secret).update(`${domain}:`).update(JSON.stringify(values)).digest("hex");
 }
 
+export function hmacStaySourceFingerprint(secret: string, source: string): string {
+  return keyedFingerprint(secret, "voya-stay-source-v1", [source]);
+}
+
 export function hmacStayContactFingerprint(secret: string, request: NormalizedVoyaStayRequest): string {
   return keyedFingerprint(secret, "voya-stay-contact-v1", [request.phone, request.email]);
 }

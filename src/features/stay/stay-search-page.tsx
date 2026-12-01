@@ -5,6 +5,7 @@ import { StayConceptCard } from "./stay-concept-card";
 import { stayDemoExamples } from "./stay-demo-content";
 import { StaySiteFrame } from "./voya-stay-home-page";
 import { StayPublicListingCard } from "./stay-public-listing-card";
+import { staySearchQuery } from "./stay-search-criteria";
 import type { StaySearchCriteria, VoyaStayPublicListing } from "@/lib/stay/public-catalog";
 import styles from "./stay-search-pages.module.css";
 import homeStyles from "./stay-home-page.module.css";
@@ -23,7 +24,17 @@ export function StayLiveSearchPage({
   criteria,
   listings,
   invalidSearch = false,
-}: Readonly<{ criteria: StaySearchCriteria; listings: readonly VoyaStayPublicListing[]; invalidSearch?: boolean }>) {
+  unavailable = false,
+  after = null,
+  nextCursor,
+}: Readonly<{
+  criteria: StaySearchCriteria;
+  listings: readonly VoyaStayPublicListing[];
+  invalidSearch?: boolean;
+  unavailable?: boolean;
+  after?: string | null;
+  nextCursor?: string | null;
+}>) {
   const summary = [
     criteria.destination ? `المنطقة: ${criteria.destination}` : null,
     criteria.checkIn && criteria.checkOut ? `الفترة: ${criteria.checkIn} ← ${criteria.checkOut}` : null,
@@ -61,20 +72,31 @@ export function StayLiveSearchPage({
           <div className={styles.liveResultsHeading}>
             <div>
               <p>إقامات راجعها فريق VOYA</p>
-              <h2 id="live-listings-title">{listings.length} إقامة منشورة</h2>
+              <h2 id="live-listings-title">نتائج البحث</h2>
             </div>
-            <span className={styles.exampleListMark}>لا أسعار أو تقييمات غير معتمدة</span>
           </div>
-          {listings.length === 0 ? (
+          {unavailable ? (
+            <div className={styles.liveEmptyState} role="status">
+              <h2>البحث غير متاح مؤقتًا</h2>
+              <p>حاول مرة أخرى بعد قليل.</p>
+              <Link className={styles.searchAgainLink} href={`/stay/search${staySearchQuery(criteria, after ?? undefined)}`}>إعادة المحاولة</Link>
+            </div>
+          ) : listings.length === 0 ? (
             <div className={styles.liveEmptyState}>
               <h2>{invalidSearch ? "تعذر البحث بهذه المعايير" : "لا توجد إقامات منشورة تطابق البحث"}</h2>
               <p>{invalidSearch ? "عدّل بيانات البحث ثم أعد المحاولة." : "جرّب منطقة أخرى أو عدّل التواريخ وعدد الضيوف. لا تعرض VOYA Stay وحدات غير معتمدة."}</p>
             </div>
           ) : (
             <div className={homeStyles.conceptGrid}>
-              {listings.map((listing, index) => <StayPublicListingCard eager={index === 0} key={listing.slug} listing={listing} />)}
+              {listings.map((listing, index) => <StayPublicListingCard criteria={criteria} eager={index === 0} key={listing.slug} listing={listing} />)}
             </div>
           )}
+          {!unavailable && (after || nextCursor) ? (
+            <nav aria-label="صفحات نتائج البحث" className="mt-6 flex flex-wrap gap-4">
+              {after ? <Link className={styles.searchAgainLink} href={`/stay/search${staySearchQuery(criteria)}#results`}>أول صفحة</Link> : null}
+              {nextCursor ? <Link className={styles.searchAgainLink} href={`/stay/search${staySearchQuery(criteria, nextCursor)}#results`}>الصفحة التالية</Link> : null}
+            </nav>
+          ) : null}
           <div className={styles.resultDisclaimer}>
             <House aria-hidden="true" />
             <p>كل نتيجة منشورة صراحة من فريق العقارات. التوفر إرشادي، وأي طلب يحتاج مراجعة قبل تأكيد الإقامة.</p>

@@ -1,26 +1,29 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, BedDouble, BadgeInfo, MapPin, ShieldCheck, UsersRound } from "lucide-react";
-import type { VoyaStayPublicListing, VoyaStayRequestConfig } from "@/lib/stay/public-catalog";
+import type { StaySearchCriteria, VoyaStayPublicListing, VoyaStayRequestConfig } from "@/lib/stay/public-catalog";
+import { StayGallery } from "./stay-gallery";
+import { staySearchQuery } from "./stay-search-criteria";
 import { StayGuestRequestForm } from "./stay-guest-request-form";
 import { StaySiteFrame } from "./voya-stay-home-page";
 import styles from "./stay-search-pages.module.css";
 import homeStyles from "./stay-home-page.module.css";
 
 export function StayLivePropertyDetailPage({
+  criteria,
   listing,
   requestConfig,
   initialCheckIn,
   initialCheckOut,
   initialGuests,
 }: Readonly<{
+  criteria: StaySearchCriteria | null;
   listing: VoyaStayPublicListing;
   requestConfig: VoyaStayRequestConfig;
   initialCheckIn?: string;
   initialCheckOut?: string;
   initialGuests?: number;
 }>) {
-  const image = listing.images[0];
+  const searchHref = `/stay/search${criteria ? staySearchQuery(criteria) : ""}`;
 
   return (
     <StaySiteFrame mode="detail">
@@ -28,7 +31,7 @@ export function StayLivePropertyDetailPage({
         <nav aria-label="مسار التنقل" className={styles.breadcrumb}>
           <Link href="/">الرئيسية</Link>
           <span aria-hidden="true">/</span>
-          <Link href="/stay/search">الإقامات المنشورة</Link>
+          <Link href={searchHref}>الإقامات المنشورة</Link>
           <span aria-hidden="true">/</span>
           <span aria-current="page">{listing.title}</span>
         </nav>
@@ -46,11 +49,12 @@ export function StayLivePropertyDetailPage({
         </header>
 
         <div className={styles.detailGrid}>
-          {image ? (
-            <figure className={styles.detailGalleryLive}>
-              <Image alt={image.alt} className={styles.detailGalleryLiveImage} fill priority sizes="(max-width: 700px) 92vw, 60vw" src={image.url} unoptimized />
-              <figcaption className={homeStyles.visuallyHidden}>{listing.title} — صورة منشورة بموافقة الموظف</figcaption>
-            </figure>
+          {listing.images.length ? (
+            <StayGallery images={listing.images.map((image, index) => ({
+              src: image.url,
+              alt: image.alt,
+              title: `صورة ${index + 1} من ${listing.images.length}`,
+            }))} key={listing.slug} />
           ) : (
             <div aria-label="لا توجد صورة عامة لهذه الإقامة" className={styles.detailGalleryLiveEmpty} role="img">VOYA STAY</div>
           )}
@@ -85,6 +89,7 @@ export function StayLivePropertyDetailPage({
               initialCheckIn={initialCheckIn}
               initialCheckOut={initialCheckOut}
               initialGuests={initialGuests}
+              maxGuests={listing.maxGuests}
               privacyNoticeUrl={requestConfig.privacyNoticeUrl}
               privacyNoticeVersion={requestConfig.privacyNoticeVersion}
               slug={listing.slug}
@@ -92,7 +97,7 @@ export function StayLivePropertyDetailPage({
           ) : (
             <p className={styles.requestUnavailable}>طلبات الإقامة غير متاحة الآن. تحقق لاحقًا أو اختر إقامة منشورة أخرى.</p>
           )}
-          <Link className={styles.detailBackLink} href="/stay/search">
+          <Link className={styles.detailBackLink} href={searchHref}>
             العودة إلى الإقامات
             <ArrowLeft aria-hidden="true" className={homeStyles.inlineIcon} />
           </Link>

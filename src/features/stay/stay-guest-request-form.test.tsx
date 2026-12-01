@@ -13,7 +13,7 @@ describe("Stay guest request form", () => {
     fireEvent.change(screen.getByLabelText("الاسم الكامل"), { target: { value: "ضيف VOYA" } });
     fireEvent.change(screen.getByLabelText("تاريخ الوصول"), { target: { value: "2027-03-01" } });
     fireEvent.change(screen.getByLabelText("تاريخ المغادرة"), { target: { value: "2027-03-04" } });
-    fireEvent.change(screen.getByLabelText("عدد الضيوف"), { target: { value: "2" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "عدد الضيوف" }), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "إرسال طلب للمراجعة" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("اكتب رقم هاتف أو بريدًا إلكترونيًا للتواصل معك.");

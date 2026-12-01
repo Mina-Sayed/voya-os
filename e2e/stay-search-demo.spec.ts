@@ -2,6 +2,9 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
+const arrivalDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+const departureDate = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10);
+
 const artifactsDirectory = resolve(process.cwd(), "artifacts/ui");
 
 async function loadAllImages(page: import("@playwright/test").Page) {
@@ -102,13 +105,13 @@ test("returns 404 for an unknown illustrative stay slug", async ({ page }) => {
 test("submits public search criteria by GET and can render explicit local design examples", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("المدينة أو المنطقة").fill("القاهرة");
-  await page.getByLabel("تاريخ الوصول").fill("2026-10-10");
-  await page.getByLabel("تاريخ المغادرة").fill("2026-10-12");
+  await page.getByLabel("تاريخ الوصول").fill(arrivalDate);
+  await page.getByLabel("تاريخ المغادرة").fill(departureDate);
   await page.getByLabel("عدد الضيوف").selectOption("2");
   await page.getByRole("button", { name: "ابحث عن إقامة" }).click();
 
   await expect(page).toHaveURL(/\/stay\/search\?destination=/u);
   await expect(page.getByRole("heading", { name: "مساحات للإلهام البصري" })).toBeVisible();
-  expect(page.url()).toContain("2026-10-10");
-  expect(page.url()).toContain("2026-10-12");
+  expect(page.url()).toContain(arrivalDate);
+  expect(page.url()).toContain(departureDate);
 });
