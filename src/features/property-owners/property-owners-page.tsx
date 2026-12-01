@@ -1,3 +1,4 @@
+import { CrmRecordAction } from "@/features/crm/crm-record-action";
 import { Archive, Building2, CircleCheck, Clock3, ShieldCheck } from "lucide-react";
 import { PropertyOwnerArchiveForm } from "./property-owner-archive-form";
 import type { PropertyOwnerMutationAction } from "./property-owner-command-state";
@@ -92,9 +93,9 @@ export function PropertyOwnersPage({ owners, createOwner, updateOwner, archiveOw
                   </div>
                   {owner.notes ? <p className="mt-3 rounded-lg bg-canvas px-3 py-2 text-xs leading-6 text-muted">{owner.notes}</p> : null}
                   <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[11px] text-muted"><span>تاريخ الإضافة · الإصدار {owner.version}</span><time className="font-mono text-[10px] text-ink" dateTime={owner.createdAt}>{formatCreatedAt(owner.createdAt)}</time></div>
-                  {canManage && owner.status !== "archived" && updateOwner ? <details className="mt-4 rounded-xl border border-line bg-canvas px-3 py-2"><summary className="cursor-pointer text-xs font-bold text-harbor">تعديل بيانات المالك</summary><PropertyOwnerEditForm owner={owner} updateOwner={updateOwner} /></details> : null}
-                  {canManage && owner.status !== "archived" && archiveOwner ? <details className="mt-3 rounded-xl border border-[#ecd5cf] bg-[#fffaf8] px-3 py-2"><summary className="cursor-pointer text-xs font-bold text-[#9f493c]">أرشفة المالك</summary><PropertyOwnerArchiveForm archiveOwner={archiveOwner} ownerId={owner.id} version={owner.version} /></details> : null}
-                  {canManage && owner.status === "archived" && restoreOwner ? <details className="mt-3 rounded-xl border border-[#d4dfda] bg-[#f8fbf9] px-3 py-2"><summary className="cursor-pointer text-xs font-bold text-tide">استعادة المالك</summary><PropertyOwnerRestoreForm ownerId={owner.id} restoreOwner={restoreOwner} version={owner.version} /></details> : null}
+                  {canManage && owner.status !== "archived" && updateOwner ? <details className="mt-4 rounded-xl border border-line bg-canvas px-3 py-2"><CrmRecordAction intent="edit">تعديل بيانات المالك</CrmRecordAction><PropertyOwnerEditForm owner={owner} updateOwner={updateOwner} /></details> : null}
+                  {canManage && owner.status !== "archived" && archiveOwner ? <details className="mt-3 rounded-xl border border-[#ecd5cf] bg-[#fffaf8] px-3 py-2"><CrmRecordAction intent="archive">أرشفة المالك</CrmRecordAction><PropertyOwnerArchiveForm archiveOwner={archiveOwner} ownerId={owner.id} version={owner.version} /></details> : null}
+                  {canManage && owner.status === "archived" && restoreOwner ? <details className="mt-3 rounded-xl border border-[#d4dfda] bg-[#f8fbf9] px-3 py-2"><CrmRecordAction intent="edit">استعادة المالك</CrmRecordAction><PropertyOwnerRestoreForm ownerId={owner.id} restoreOwner={restoreOwner} version={owner.version} /></details> : null}
                 </article>
               );
             })}

@@ -4,6 +4,8 @@ import { AuditActivityPage, type AuditActivityFilters, type AuditActivityItem, t
 import { WorkspaceShell } from "@/features/workspace/workspace-shell";
 import { createServerSupabaseClient } from "@/lib/supabase/server-auth";
 
+import { setAuditDemoAction } from "./actions";
+
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 
 type AuditRow = Readonly<{
@@ -19,6 +21,8 @@ type AuditRow = Readonly<{
   before_delta: Record<string, unknown> | null;
   after_delta: Record<string, unknown> | null;
   created_at: string;
+  is_demo: boolean;
+  can_classify_demo: boolean;
 }>;
 
 type MemberRow = Readonly<{ id: string; display_name: string; role: string; status: string }>;
@@ -49,7 +53,7 @@ function toEndOfDay(value: string) {
   return value ? `${value}T23:59:59.999Z` : null;
 }
 
-function parseFilters(searchParams: SearchParams): AuditActivityFilters {
+function parseFilters(searchParams: SearchParams, canManageDemo: boolean): AuditActivityFilters {
   const from = validDate(firstParam(searchParams.from));
   const to = validDate(firstParam(searchParams.to));
   const reverseRange = from !== "" && to !== "" && from > to;
@@ -59,12 +63,13 @@ function parseFilters(searchParams: SearchParams): AuditActivityFilters {
     actorMembershipId: validUuid(validFilter(firstParam(searchParams.member), 80)),
     action: validFilter(firstParam(searchParams.action), 160),
     resourceType: validFilter(firstParam(searchParams.resource), 120),
+    demoView: canManageDemo && firstParam(searchParams.demo) === "only" ? "only" : "exclude",
   };
 }
 
 async function loadAuditActivity(membership: Awaited<ReturnType<typeof requireWorkspaceMembership>>, filters: AuditActivityFilters) {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("list_audit_activity_filtered", {
+  const { data, error } = await client.rpc("list_audit_activity_workspace_v1", {
     p_organization_id: membership.organizationId,
     p_limit: 100,
     p_from: toStartOfDay(filters.from),
@@ -72,6 +77,7 @@ async function loadAuditActivity(membership: Awaited<ReturnType<typeof requireWo
     p_actor_membership_id: filters.actorMembershipId || null,
     p_action: filters.action || null,
     p_resource_type: filters.resourceType || null,
+    p_demo_view: filters.demoView,
   });
   if (error) throwWorkspaceOperationError("workspace.read", error);
   return ((data ?? []) as AuditRow[]).map((item) => ({
@@ -87,6 +93,8 @@ async function loadAuditActivity(membership: Awaited<ReturnType<typeof requireWo
     beforeDelta: item.before_delta,
     afterDelta: item.after_delta,
     createdAt: item.created_at,
+    isDemo: item.is_demo,
+    canClassifyDemo: item.can_classify_demo,
   })) satisfies AuditActivityItem[];
 }
 
@@ -99,7 +107,8 @@ async function loadAuditMembers(membership: Awaited<ReturnType<typeof requireWor
 
 export default async function AuditActivityWorkspacePage({ searchParams }: Readonly<{ searchParams: Promise<SearchParams> }>) {
   const membership = await requireWorkspaceMembership(new Set(["owner", "manager", "sales_agent", "operations", "accountant"]));
-  const filters = parseFilters(await searchParams);
+  const canManageDemo = membership.role === "owner";
+  const filters = parseFilters(await searchParams, canManageDemo);
   const [events, members] = await Promise.all([loadAuditActivity(membership, filters), loadAuditMembers(membership)]);
-  return <WorkspaceShell activeHref="/workspace/activity" organizationName={membership.organizationName} role={membership.role}><AuditActivityPage events={events} filters={filters} members={members} /></WorkspaceShell>;
+  return <WorkspaceShell activeHref="/workspace/activity" organizationName={membership.organizationName} role={membership.role}><AuditActivityPage events={events} filters={filters} members={members} setDemo={canManageDemo ? setAuditDemoAction : undefined} /></WorkspaceShell>;
 }
