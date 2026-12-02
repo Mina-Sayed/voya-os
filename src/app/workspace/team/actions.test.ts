@@ -52,7 +52,7 @@ describe("team invitation action", () => {
     mocks.createServerClient.mockResolvedValue({ rpc });
 
     await expect(inviteTeamMemberAction(idle, formData({ email: " New@Example.com ", role: "operator" })))
-      .resolves.toEqual({ status: "success", message: "تم إنشاء الدعوة وستُرسل عبر قناة البريد المعتمدة." });
+      .resolves.toEqual({ status: "success", message: "تم إنشاء الدعوة وإضافتها إلى قائمة انتظار إرسال البريد." });
 
     expect(rpc).toHaveBeenCalledWith("invite_organization_member_v1", {
       p_organization_id: "organization",

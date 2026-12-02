@@ -223,6 +223,9 @@ test("transport operations provision a fleet, assign a request, notify the reque
   await expect(requestCard.getByText("تم تحديث إسناد الطلب.", { exact: true })).toBeVisible();
   await expect(requestCard.getByText("تم الإسناد", { exact: true })).toBeVisible();
   await expect(requestCard.getByText(`${vehicleName} · ${driverName}`, { exact: true })).toBeVisible();
+  await expect(requestCard.locator('select[name="vehicle_id"] option:checked')).toHaveText(`${vehicleName} · ${registrationCode} · ${passengerCapacity} مقاعد`);
+  await expect(requestCard.locator('select[name="driver_id"] option:checked')).toHaveText(driverName);
+
 
   await page.goto("/workspace/notifications");
   const assignmentNotification = page.locator("article").filter({ hasText: guestLabel });
@@ -655,7 +658,7 @@ test("owner can create and revoke a team invitation through the browser", async 
   await page.getByLabel("البريد الإلكتروني").fill(email);
   await page.getByLabel("الدور").selectOption("operations");
   await page.getByRole("button", { name: "إرسال الدعوة" }).click();
-  await expect(page.getByText("تم إنشاء الدعوة وستُرسل عبر قناة البريد المعتمدة.")).toBeVisible();
+  await expect(page.getByText("تم إنشاء الدعوة وإضافتها إلى قائمة انتظار إرسال البريد.")).toBeVisible();
 
   const invitation = page.locator("article").filter({ hasText: email });
   await expect(invitation.getByText("معلقة")).toBeVisible();

@@ -62,7 +62,7 @@ export async function inviteTeamMemberAction(
     if (error) return mapTeamError("workspace.team.invite", error, requestId, "تعذر إنشاء الدعوة الآن. حاول مرة أخرى.");
 
     revalidatePath("/workspace/team");
-    return { status: "success", message: "تم إنشاء الدعوة وستُرسل عبر قناة البريد المعتمدة." };
+    return { status: "success", message: "تم إنشاء الدعوة وإضافتها إلى قائمة انتظار إرسال البريد." };
   } catch (error) {
     if (error instanceof SupabaseConfigurationError) return { status: "retry", message: "الخدمة غير مهيأة في هذه البيئة." };
     reportWorkspaceActionFailure("workspace.team.invite", error, requestId);

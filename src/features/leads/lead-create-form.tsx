@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, LoaderCircle, Plus } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useCommandForm } from "@/features/shared/use-command-form";
 import type { CrmCommandAction, CrmCommandState } from "@/features/crm/crm-command-state";
 
@@ -14,7 +14,23 @@ const inputClass = "mt-2 h-11 w-full rounded-xl border border-[#c9d9d3] bg-white
 const labelClass = "text-xs font-bold text-harbor";
 
 export function LeadCreateForm({ createLead }: Readonly<{ createLead: LeadCreateAction }>) {
-  const [state, action, pending] = useActionState(createLead, initialState);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [state, action, pending] = useActionState(async (previousState: LeadCreateState, formData: FormData) => {
+    const result = await createLead(previousState, formData);
+    if (result.status === "success") setFields({});
+    return result;
+  }, initialState);
+
+  function field(name: string) {
+    return {
+      name,
+      value: fields[name] ?? (name === "source" ? "website" : ""),
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+        const value = event.currentTarget.value;
+        setFields((previous) => ({ ...previous, [name]: value }));
+      },
+    };
+  }
   const { formRef, idempotencyKey } = useCommandForm(state);
 
   return (
@@ -29,20 +45,20 @@ export function LeadCreateForm({ createLead }: Readonly<{ createLead: LeadCreate
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className={labelClass} htmlFor="lead-name">اسم / عنوان الطلب<input className={inputClass} disabled={pending} id="lead-name" maxLength={160} name="name" placeholder="مثال: أحمد — إقامة عائلية" required /></label>
-        <label className={labelClass} htmlFor="lead-phone">الهاتف<input className={inputClass} dir="ltr" disabled={pending} id="lead-phone" name="phone" placeholder="+201..." /></label>
-        <label className={labelClass} htmlFor="lead-whatsapp">واتساب<input className={inputClass} dir="ltr" disabled={pending} id="lead-whatsapp" name="whatsapp" placeholder="+201..." /></label>
-        <label className={labelClass} htmlFor="lead-email">البريد الإلكتروني<input className={inputClass} dir="ltr" disabled={pending} id="lead-email" name="email" type="email" /></label>
-        <label className={labelClass} htmlFor="lead-source">المصدر<select className={inputClass} defaultValue="website" disabled={pending} id="lead-source" name="source"><option value="website">الموقع</option><option value="referral">إحالة</option><option value="walk_in">زيارة مباشرة</option><option value="whatsapp">واتساب</option><option value="other">مصدر آخر</option></select></label>
-        <label className={labelClass} htmlFor="lead-area">المنطقة المطلوبة<input className={inputClass} disabled={pending} id="lead-area" name="requested_area" placeholder="مثال: المعادي" /></label>
-        <label className={labelClass} htmlFor="lead-in">الوصول المتوقع<input className={inputClass} disabled={pending} id="lead-in" name="requested_check_in" type="date" /></label>
-        <label className={labelClass} htmlFor="lead-out">المغادرة المتوقعة<input className={inputClass} disabled={pending} id="lead-out" name="requested_check_out" type="date" /></label>
-        <label className={labelClass} htmlFor="lead-guests">عدد الضيوف<input className={inputClass} disabled={pending} id="lead-guests" min="1" name="guests" type="number" /></label>
-        <label className={labelClass} htmlFor="lead-bedrooms">غرف النوم<input className={inputClass} disabled={pending} id="lead-bedrooms" min="0" name="bedrooms" type="number" /></label>
-        <label className={labelClass} htmlFor="lead-follow-up">موعد المتابعة<input className={inputClass} disabled={pending} id="lead-follow-up" name="next_follow_up_at" type="datetime-local" /></label>
-        <label className={labelClass} htmlFor="lead-budget">ميزانية مكتوبة <span className="font-normal text-muted">(اختياري)</span><input className={inputClass} disabled={pending} id="lead-budget" maxLength={200} name="budget_text" placeholder="كما ذكرها العميل" /></label>
+        <label className={labelClass} htmlFor="lead-name">اسم / عنوان الطلب<input className={inputClass} disabled={pending} id="lead-name" maxLength={160} {...field("name")} placeholder="مثال: أحمد — إقامة عائلية" required /></label>
+        <label className={labelClass} htmlFor="lead-phone">الهاتف<input className={inputClass} dir="ltr" disabled={pending} id="lead-phone" {...field("phone")} placeholder="+201..." /></label>
+        <label className={labelClass} htmlFor="lead-whatsapp">واتساب<input className={inputClass} dir="ltr" disabled={pending} id="lead-whatsapp" {...field("whatsapp")} placeholder="+201..." /></label>
+        <label className={labelClass} htmlFor="lead-email">البريد الإلكتروني<input className={inputClass} dir="ltr" disabled={pending} id="lead-email" {...field("email")} type="email" /></label>
+        <label className={labelClass} htmlFor="lead-source">المصدر<select className={inputClass} disabled={pending} id="lead-source" {...field("source")}><option value="website">الموقع</option><option value="referral">إحالة</option><option value="walk_in">زيارة مباشرة</option><option value="whatsapp">واتساب</option><option value="other">مصدر آخر</option></select></label>
+        <label className={labelClass} htmlFor="lead-area">المنطقة المطلوبة<input className={inputClass} disabled={pending} id="lead-area" {...field("requested_area")} placeholder="مثال: المعادي" /></label>
+        <label className={labelClass} htmlFor="lead-in">الوصول المتوقع<input className={inputClass} disabled={pending} id="lead-in" {...field("requested_check_in")} type="date" /></label>
+        <label className={labelClass} htmlFor="lead-out">المغادرة المتوقعة<input className={inputClass} disabled={pending} id="lead-out" {...field("requested_check_out")} type="date" /></label>
+        <label className={labelClass} htmlFor="lead-guests">عدد الضيوف<input className={inputClass} disabled={pending} id="lead-guests" min="1" {...field("guests")} type="number" /></label>
+        <label className={labelClass} htmlFor="lead-bedrooms">غرف النوم<input className={inputClass} disabled={pending} id="lead-bedrooms" min="0" {...field("bedrooms")} type="number" /></label>
+        <label className={labelClass} htmlFor="lead-follow-up">موعد المتابعة<input className={inputClass} disabled={pending} id="lead-follow-up" {...field("next_follow_up_at")} type="datetime-local" /></label>
+        <label className={labelClass} htmlFor="lead-budget">ميزانية مكتوبة <span className="font-normal text-muted">(اختياري)</span><input className={inputClass} disabled={pending} id="lead-budget" maxLength={200} {...field("budget_text")} placeholder="كما ذكرها العميل" /></label>
       </div>
-      <label className={`${labelClass} mt-4 block`} htmlFor="lead-notes">ملاحظات الطلب <span className="font-normal text-muted">(اختياري)</span><textarea className="mt-2 min-h-20 w-full rounded-xl border border-[#c9d9d3] bg-white p-3 text-sm font-normal text-ink outline-none focus:border-tide focus:ring-4 focus:ring-sea-glass/35 disabled:bg-canvas" disabled={pending} id="lead-notes" maxLength={4000} name="notes" /></label>
+      <label className={`${labelClass} mt-4 block`} htmlFor="lead-notes">ملاحظات الطلب <span className="font-normal text-muted">(اختياري)</span><textarea className="mt-2 min-h-20 w-full rounded-xl border border-[#c9d9d3] bg-white p-3 text-sm font-normal text-ink outline-none focus:border-tide focus:ring-4 focus:ring-sea-glass/35 disabled:bg-canvas" disabled={pending} id="lead-notes" maxLength={4000} {...field("notes")} /></label>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#d4dfda] pt-4">
         <p className="text-[11px] leading-5 text-muted">تحذير التكرار يظهر للمراجعة فقط؛ لا يتم الدمج تلقائيًا.</p>

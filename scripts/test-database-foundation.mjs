@@ -777,6 +777,7 @@ const postPr13Migrations = [
   "20261118204500_whatsapp_media_review_projection.sql",
   "20261129050000_voya_stay_launch_readiness.sql",
   "20261201050000_workspace_audit_demo_activity.sql",
+  "20261202080000_team_invitation_delivery_review.sql",
   "20261016200000_close_legacy_auth_rate_limit_overloads.sql",
 ];
 const postRemediationMigrations = new Set([
