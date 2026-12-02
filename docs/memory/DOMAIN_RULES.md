@@ -10,6 +10,8 @@ Only rules with implementation and/or SQL/test evidence. Open product policy is 
 
 **Checkout behavior:** Workspace activity excludes owner-marked demo events before applying the result limit. An owner with AAL2 may select eligible successful operational events in their own organization, review them in the demo-only view, and restore them. Classification is separately audited and never rewrites the underlying audit event. Organization, account, membership, financial, and denied/error events are ineligible. Existing tenants start with no marks until explicitly classified. Legacy audit RPC contracts retain their original view and role constraints.
 
+The workspace activity date filter and displayed timestamps use the organization's timezone. The end date includes the whole local day.
+
 ## Tenancy
 
 1. **Organization is the tenant root.** Almost all business rows carry `organization_id`.
