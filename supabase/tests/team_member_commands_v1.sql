@@ -103,4 +103,45 @@ BEGIN
 END;
 $$;
 
+-- An ambiguous or disabled send remains reviewable without changing invitation acceptance.
+BEGIN;
+INSERT INTO public.outbox_events (
+  organization_id, event_type, schema_version, dedupe_key, payload, state, last_error_code
+)
+SELECT invitation.organization_id, 'member.invitation.resent', 1,
+  'team-invitation-review-test:' || invitation.id::text,
+  jsonb_build_object('invitation_id', invitation.id), 'needs_review', 'email_delivery_disabled'
+FROM public.organization_invitations AS invitation
+WHERE invitation.organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  AND invitation.normalized_email = 'operator@example.test';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+SELECT set_config('request.jwt.claim.aal', 'aal2', true);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.list_organization_invitations('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') AS invitation
+    WHERE invitation.normalized_email = 'operator@example.test'
+      AND invitation.status = 'pending' AND invitation.delivery_status = 'needs_review'
+  ) THEN
+    RAISE EXCEPTION 'an invite needing email review must remain pending for acceptance';
+  END IF;
+
+  BEGIN
+    PERFORM public.list_organization_invitations('99999999-9999-4999-8999-999999999999');
+    RAISE EXCEPTION 'a caller without an organization membership could list invitations';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  PERFORM set_config('request.jwt.claim.aal', 'aal1', true);
+  BEGIN
+    PERFORM public.list_organization_invitations('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+    RAISE EXCEPTION 'a caller without AAL2 could list invitations';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$$;
+ROLLBACK;
+
 SELECT 'team member V1 tests passed' AS result;

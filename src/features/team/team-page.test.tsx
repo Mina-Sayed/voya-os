@@ -32,7 +32,7 @@ describe("TeamPage", () => {
           expiresAt: "2026-08-15T10:00:00Z",
           createdAt: "2026-08-12T10:00:00Z",
           acceptedAt: null,
-          deliveryStatus: "pending",
+          deliveryStatus: "needs_review",
         }]}
       />,
     );
@@ -41,6 +41,7 @@ describe("TeamPage", () => {
     expect(screen.getAllByText("مالك المؤسسة")).toHaveLength(2);
     expect(screen.getByText("مشغل العمليات")).toBeInTheDocument();
     expect(screen.getByText("new@example.com")).toBeInTheDocument();
+    expect(screen.getByText("إرسال البريد يحتاج مراجعة")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "إرسال الدعوة" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "إعادة إرسال" })).toHaveLength(1);
     expect(screen.queryByText(/token|secret/i)).not.toBeInTheDocument();

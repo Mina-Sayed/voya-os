@@ -1,5 +1,11 @@
 # Current state
 
+## CRM production QA — 2026-12-02
+
+- **Verified — managed Supabase:** The Bera manager test invitation was created, then the outbox entered `needs_review` with `email_delivery_disabled`. The incident did not verify provider delivery.
+- **Checkout candidate:** The team invitation listing projects the latest email attempt's review state without changing invitation acceptance. The CRM preserves lead fields after rejected submissions, displays current transport assignments after save, and formats notifications in the organization timezone.
+- **Pending managed verification:** Verify the sender domain and production worker configuration, then resend the Bera invitation and verify acceptance and booking approval by an independent manager.
+
 ## VOYA Stay launch readiness — 2026-11-29
 
 - **Checkout candidate:** Public search pages approved listings by slug and preserves filters into listing details and initial guest request fields. Exact detail lookup is independent of the search result limit. Live details display every approved derivative.
