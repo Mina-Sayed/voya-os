@@ -442,7 +442,7 @@ export async function uploadPropertyImageAction(
       reportWorkspaceActionFailure("workspace.property.image.register", error, requestId);
       return { status: "retry", message: "تعذر تسجيل الصورة بعد رفعها. حاول مرة أخرى." };
     }
-    revalidatePath("/workspace/properties");
+    // The batch form refreshes the inventory once after its uploads finish.
     return { status: "success", message: "تم حفظ الصورة في التخزين الخاص." };
   } catch (error) {
     reportWorkspaceActionFailure("workspace.property.image.upload", error, requestId);

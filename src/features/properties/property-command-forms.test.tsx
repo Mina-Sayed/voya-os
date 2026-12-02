@@ -5,6 +5,9 @@ import { PropertyEditForm } from "./property-edit-form";
 import { PropertyImageUploadForm } from "./property-image-upload-form";
 import { PropertyOwnerAssignmentForm } from "./property-owner-assignment-form";
 
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
 const property = {
   id: "property-a",
   code: "NILE-202",
@@ -45,6 +48,7 @@ describe("property command forms", () => {
   });
 
   it("uploads selected images individually and retries only the failed image with the same key", async () => {
+    refresh.mockClear();
     const upload = vi.fn()
       .mockResolvedValueOnce({ status: "success", message: "تم حفظ الصورة." })
       .mockRejectedValueOnce(new Error("Connection lost"))
@@ -59,12 +63,14 @@ describe("property command forms", () => {
     expect(screen.getByRole("status")).toHaveTextContent("تم حفظ 1 من 2 صور.");
     expect(upload.mock.calls.map(([, data]) => data.getAll("file"))).toEqual([[first], [second]]);
     expect(upload.mock.calls[0][1].get("idempotency_key")).not.toBe(upload.mock.calls[1][1].get("idempotency_key"));
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     fireEvent.click(retry);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("تم حفظ 2 من 2 صور."));
     expect(upload).toHaveBeenCalledTimes(3);
     expect(upload.mock.calls[2][1].get("file")).toBe(second);
     expect(upload.mock.calls[2][1].get("idempotency_key")).toBe(upload.mock.calls[1][1].get("idempotency_key"));
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("reports oversized images before calling the server", () => {
