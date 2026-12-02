@@ -1,6 +1,7 @@
 "use client";
 
 import { ImagePlus, LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useRef, useState } from "react";
 
 export type PropertyImageUploadState = Readonly<{
@@ -32,6 +33,7 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
   imageCount: number;
   uploadImage: PropertyImageUploadAction;
 }>) {
+  const router = useRouter();
   const [images, setImages] = useState<SelectedImage[]>([]);
   const [isPending, setIsPending] = useState(false);
   const [selectionError, setSelectionError] = useState("");
@@ -70,6 +72,7 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
     uploading.current = true;
     setIsPending(true);
     setSelectionError("");
+    let refreshInventory = false;
 
     try {
       for (const image of pendingImages) {
@@ -81,9 +84,12 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
         try {
           result = await uploadImage(initialState, data);
         } catch {
+          // A dropped response may follow a successful write.
+          refreshInventory = true;
           result = { status: "retry", message: "تعذر إرسال الصورة. حاول مرة أخرى." };
         }
 
+        refreshInventory ||= result.status === "success";
         const status = result.status === "success" ? "saved" : result.status === "invalid" && !result.resetIdempotencyKey ? "invalid" : "retry";
         const key = result.resetIdempotencyKey ? crypto.randomUUID() : image.key;
         setImages((current) => current.map((item) => item.key === image.key ? { ...item, key, status, message: result.message } : item));
@@ -91,6 +97,7 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
     } finally {
       uploading.current = false;
       setIsPending(false);
+      if (refreshInventory) router.refresh();
     }
   }
 
