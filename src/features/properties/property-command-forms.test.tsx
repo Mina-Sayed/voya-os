@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PropertyArchiveForm } from "./property-archive-form";
 import { PropertyEditForm } from "./property-edit-form";
@@ -33,16 +33,48 @@ describe("property command forms", () => {
       <div>
         <PropertyEditForm property={property} updateProperty={action} />
         <PropertyOwnerAssignmentForm propertyId="property-a" owners={[{ id: "owner-a", displayName: "شركة النخيل" }]} assignOwner={action} />
-        <PropertyImageUploadForm propertyId="property-a" uploadImage={action} />
+        <PropertyImageUploadForm imageCount={0} propertyId="property-a" uploadImage={action} />
         <PropertyArchiveForm propertyId="property-a" version={3} archiveProperty={action} />
       </div>,
     );
 
     expect(screen.getByDisplayValue("NILE-202")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "شركة النخيل" })).toBeInTheDocument();
-    expect(screen.getByText("JPEG / PNG / WebP · 10MB")).toBeInTheDocument();
+    expect(screen.getByLabelText(/اختيار صور خاصة/u)).toHaveAttribute("multiple");
     expect(screen.getByText("سبب الأرشفة")).toBeInTheDocument();
-    expect(screen.getAllByDisplayValue("property-a")).toHaveLength(4);
+  });
+
+  it("uploads selected images individually and retries only the failed image with the same key", async () => {
+    const upload = vi.fn()
+      .mockResolvedValueOnce({ status: "success", message: "تم حفظ الصورة." })
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockResolvedValueOnce({ status: "success", message: "تم حفظ الصورة." });
+    render(<PropertyImageUploadForm imageCount={0} propertyId="property-a" uploadImage={upload} />);
+    const first = new File(["one"], "one.png", { type: "image/png" });
+    const second = new File(["two"], "two.webp", { type: "image/webp" });
+    fireEvent.change(screen.getByLabelText(/اختيار صور خاصة/u), { target: { files: [first, second] } });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الصور" }));
+
+    const retry = await screen.findByRole("button", { name: "إعادة محاولة الصور المتبقية" });
+    expect(screen.getByRole("status")).toHaveTextContent("تم حفظ 1 من 2 صور.");
+    expect(upload.mock.calls.map(([, data]) => data.getAll("file"))).toEqual([[first], [second]]);
+    expect(upload.mock.calls[0][1].get("idempotency_key")).not.toBe(upload.mock.calls[1][1].get("idempotency_key"));
+
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("تم حفظ 2 من 2 صور."));
+    expect(upload).toHaveBeenCalledTimes(3);
+    expect(upload.mock.calls[2][1].get("file")).toBe(second);
+    expect(upload.mock.calls[2][1].get("idempotency_key")).toBe(upload.mock.calls[1][1].get("idempotency_key"));
+  });
+
+  it("reports oversized images before calling the server", () => {
+    const upload = vi.fn();
+    render(<PropertyImageUploadForm imageCount={0} propertyId="property-a" uploadImage={upload} />);
+    const oversized = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText(/اختيار صور خاصة/u), { target: { files: [oversized] } });
+    expect(screen.getByText(/بحجم لا يتجاوز 4 ميجابايت/u)).toBeVisible();
+    expect(screen.getByRole("button", { name: "حفظ الصور" })).toBeDisabled();
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("wires a valid archive submission to the supplied server action", async () => {

@@ -1,12 +1,15 @@
+import { isSupportedTimezone } from "@/domain/time/timezone-contract";
 import { requireWorkspaceMembership } from "@/features/auth/require-workspace-membership";
 import { throwWorkspaceOperationError } from "@/features/auth/workspace-context";
 import { AuditActivityPage, type AuditActivityFilters, type AuditActivityItem, type AuditMemberOption } from "@/features/audit/audit-activity-page";
 import { WorkspaceShell } from "@/features/workspace/workspace-shell";
+import { readOrganizationTimezone } from "@/lib/organizations/organization-timezone";
 import { createServerSupabaseClient } from "@/lib/supabase/server-auth";
 
 import { setAuditDemoAction } from "./actions";
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
+type ServerSupabaseClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
 
 type AuditRow = Readonly<{
   id: string;
@@ -32,7 +35,7 @@ function firstParam(value: string | string[] | undefined) {
 }
 
 function validDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return "";
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? "" : value;
 }
@@ -43,14 +46,6 @@ function validUuid(value: string) {
 
 function validFilter(value: string, maxLength: number) {
   return value.trim().slice(0, maxLength);
-}
-
-function toStartOfDay(value: string) {
-  return value ? `${value}T00:00:00.000Z` : null;
-}
-
-function toEndOfDay(value: string) {
-  return value ? `${value}T23:59:59.999Z` : null;
 }
 
 function parseFilters(searchParams: SearchParams, canManageDemo: boolean): AuditActivityFilters {
@@ -67,13 +62,14 @@ function parseFilters(searchParams: SearchParams, canManageDemo: boolean): Audit
   };
 }
 
-async function loadAuditActivity(membership: Awaited<ReturnType<typeof requireWorkspaceMembership>>, filters: AuditActivityFilters) {
-  const client = await createServerSupabaseClient();
+async function loadAuditActivity(client: ServerSupabaseClient, organizationId: string, filters: AuditActivityFilters, timeZone: string) {
   const { data, error } = await client.rpc("list_audit_activity_workspace_v1", {
-    p_organization_id: membership.organizationId,
+    p_organization_id: organizationId,
     p_limit: 100,
-    p_from: toStartOfDay(filters.from),
-    p_to: toEndOfDay(filters.to),
+    // The RPC accepts timestamptz. PostgreSQL applies the timezone's DST rules
+    // and the inclusive end bound retains all six fractional digits.
+    p_from: filters.from ? `${filters.from} 00:00:00 ${timeZone}` : null,
+    p_to: filters.to ? `${filters.to} 23:59:59.999999 ${timeZone}` : null,
     p_actor_membership_id: filters.actorMembershipId || null,
     p_action: filters.action || null,
     p_resource_type: filters.resourceType || null,
@@ -98,9 +94,8 @@ async function loadAuditActivity(membership: Awaited<ReturnType<typeof requireWo
   })) satisfies AuditActivityItem[];
 }
 
-async function loadAuditMembers(membership: Awaited<ReturnType<typeof requireWorkspaceMembership>>) {
-  const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("list_organization_members", { p_organization_id: membership.organizationId });
+async function loadAuditMembers(client: ServerSupabaseClient, organizationId: string) {
+  const { data, error } = await client.rpc("list_organization_members", { p_organization_id: organizationId });
   if (error) throwWorkspaceOperationError("workspace.members.read", error);
   return ((data ?? []) as MemberRow[]).map((member) => ({ id: member.id, displayName: member.display_name, role: member.role, status: member.status })) satisfies AuditMemberOption[];
 }
@@ -109,6 +104,18 @@ export default async function AuditActivityWorkspacePage({ searchParams }: Reado
   const membership = await requireWorkspaceMembership(new Set(["owner", "manager", "sales_agent", "operations", "accountant"]));
   const canManageDemo = membership.role === "owner";
   const filters = parseFilters(await searchParams, canManageDemo);
-  const [events, members] = await Promise.all([loadAuditActivity(membership, filters), loadAuditMembers(membership)]);
-  return <WorkspaceShell activeHref="/workspace/activity" organizationName={membership.organizationName} role={membership.role}><AuditActivityPage events={events} filters={filters} members={members} setDemo={canManageDemo ? setAuditDemoAction : undefined} /></WorkspaceShell>;
+  const client = await createServerSupabaseClient();
+  const [timeZone, members] = await Promise.all([
+    readOrganizationTimezone(client, membership.organizationId).catch((error: unknown) => {
+      throwWorkspaceOperationError("workspace.organization.read", error);
+    }),
+    loadAuditMembers(client, membership.organizationId),
+  ]);
+  if (!timeZone || !isSupportedTimezone(timeZone)) {
+    throwWorkspaceOperationError("workspace.organization.read", new Error("Organization timezone is unavailable."));
+  }
+  const events = await loadAuditActivity(client, membership.organizationId, filters, timeZone);
+  return <WorkspaceShell activeHref="/workspace/activity" organizationName={membership.organizationName} role={membership.role}>
+    <AuditActivityPage events={events} filters={filters} members={members} timeZone={timeZone} setDemo={canManageDemo ? setAuditDemoAction : undefined} />
+  </WorkspaceShell>;
 }

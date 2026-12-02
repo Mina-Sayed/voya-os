@@ -24,7 +24,7 @@ describe("AuditActivityPage", () => {
   };
 
   it("renders a redacted successful operational event", () => {
-    render(<AuditActivityPage events={[event]} filters={filters} members={members} />);
+    render(<AuditActivityPage events={[event]} filters={filters} members={members} timeZone="Africa/Cairo" />);
     expect(screen.getByRole("heading", { name: "سجل النشاط" })).toBeInTheDocument();
     expect(screen.getByText("إضافة حظر توفر")).toBeInTheDocument();
     expect(screen.getByText("نجح")).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe("AuditActivityPage", () => {
   });
 
   it("renders filter controls and redacted change details", () => {
-    render(<AuditActivityPage events={[event]} filters={{ ...filters, action: "availability_block.created", from: "2026-07-22" }} members={members} />);
+    render(<AuditActivityPage events={[event]} filters={{ ...filters, action: "availability_block.created", from: "2026-07-22" }} members={members} timeZone="Africa/Cairo" />);
     expect(screen.getByRole("heading", { name: "تصفية سجل النشاط" })).toBeInTheDocument();
     expect(screen.getByDisplayValue("availability_block.created")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "العضو المنفذ" })).toHaveValue("");
@@ -42,7 +42,7 @@ describe("AuditActivityPage", () => {
   });
 
   it("explains the absence of visible activity", () => {
-    render(<AuditActivityPage events={[]} filters={filters} members={members} />);
+    render(<AuditActivityPage events={[]} filters={filters} members={members} timeZone="Africa/Cairo" />);
     expect(screen.getByText("لا توجد أحداث مرئية ضمن الفلاتر والصلاحيات")).toBeInTheDocument();
   });
 
@@ -51,7 +51,7 @@ describe("AuditActivityPage", () => {
     render(<AuditActivityPage
       events={[event, { ...event, id: "protected", canClassifyDemo: false }]}
       filters={filters}
-      members={members}
+      members={members} timeZone="Africa/Cairo"
       setDemo={setDemo}
     />);
 
@@ -67,7 +67,7 @@ describe("AuditActivityPage", () => {
     render(<AuditActivityPage
       events={[{ ...event, isDemo: true }, { ...event, id: "protected", canClassifyDemo: false }]}
       filters={{ ...filters, demoView: "only" }}
-      members={members}
+      members={members} timeZone="Africa/Cairo"
       setDemo={async () => ({ success: true, message: "" })}
     />);
 

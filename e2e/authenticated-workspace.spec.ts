@@ -409,7 +409,7 @@ test("property owner lifecycle restores and links an owner to inventory through 
   await expect(propertyCard.getByText(`المالك: ${updatedOwnerName}`)).toBeVisible();
 });
 
-test("property image upload stores a private image and serves a signed retrieval", async ({ authenticatedPage }) => {
+test("property image upload saves selected private images and serves signed retrieval", async ({ authenticatedPage }) => {
   test.setTimeout(60_000);
   const page = await authenticatedPage("single-membership");
   await page.goto("/workspace/properties");
@@ -420,19 +420,18 @@ test("property image upload stores a private image and serves a signed retrieval
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
       "base64",
     ),
-    // Keep this regression fixture above the former 1MB Server Action limit
-    // while staying well below the application's 10MB image limit.
-    Buffer.alloc(1_100_000),
+    // The pair exceeds Vercel's default request limit when combined.
+    Buffer.alloc(2_400_000),
   ]);
-  await propertyCard.locator('input[type="file"]').setInputFiles({
-    name: "property-e2e.png",
-    mimeType: "image/png",
-    buffer: imageBytes,
-  });
-  await propertyCard.getByRole("button", { name: "حفظ الصورة" }).click();
+  const secondBytes = Buffer.concat([imageBytes, Buffer.from([1])]);
+  await propertyCard.locator('input[type="file"]').setInputFiles([
+    { name: "property-first.png", mimeType: "image/png", buffer: imageBytes },
+    { name: "property-second.png", mimeType: "image/png", buffer: secondBytes },
+  ]);
+  await propertyCard.getByRole("button", { name: "حفظ الصور", exact: true }).click();
 
-  await expect(propertyCard.getByText("تم حفظ الصورة في التخزين الخاص.")).toBeVisible();
-  await expect(propertyCard.getByText("1 صور خاصة")).toBeVisible();
+  await expect(propertyCard.getByText("تم حفظ 2 من 2 صور.")).toBeVisible();
+  await expect(propertyCard.getByText("2 صور خاصة")).toBeVisible();
   const imageLink = propertyCard.getByRole("link", { name: "فتح الصورة 1" });
   await expect(imageLink).toBeVisible();
 
@@ -442,6 +441,10 @@ test("property image upload stores a private image and serves a signed retrieval
   expect(imageResponse.status()).toBe(200);
   expect(imageResponse.headers()["content-type"]).toMatch(/^image\/png(?:;|$)/i);
   expect(Buffer.compare(await imageResponse.body(), imageBytes)).toBe(0);
+  const secondHref = await propertyCard.getByRole("link", { name: "فتح الصورة 2" }).getAttribute("href");
+  const secondResponse = await page.request.get(new URL(secondHref!, page.url()).toString());
+  expect(secondResponse.status()).toBe(200);
+  expect(Buffer.compare(await secondResponse.body(), secondBytes)).toBe(0);
 
   const otherTenantPage = await authenticatedPage("multi-membership");
   await otherTenantPage.goto("/workspace");
@@ -481,7 +484,7 @@ test("VOYA Stay staff publishing leads to a public guest request and a reviewabl
     create: { width: 320, height: 240, channels: 3, background: { r: 27, g: 74, b: 64 } },
   }).jpeg().withMetadata().toBuffer();
   await propertyCard.locator('input[type="file"]').setInputFiles({ name: "stay-private.jpg", mimeType: "image/jpeg", buffer: privateImage });
-  await propertyCard.getByRole("button", { name: "حفظ الصورة" }).click();
+  await propertyCard.getByRole("button", { name: "حفظ الصور", exact: true }).click();
   await expect(propertyCard.getByText("تم حفظ الصورة في التخزين الخاص.")).toBeVisible();
 
   const publicationDetails = propertyCard.locator("details").filter({ hasText: "تجهيز للنشر على VOYA Stay" });

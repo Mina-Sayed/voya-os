@@ -10,6 +10,8 @@ Only rules with implementation and/or SQL/test evidence. Open product policy is 
 
 **Checkout behavior:** Workspace activity excludes owner-marked demo events before applying the result limit. An owner with AAL2 may select eligible successful operational events in their own organization, review them in the demo-only view, and restore them. Classification is separately audited and never rewrites the underlying audit event. Organization, account, membership, financial, and denied/error events are ineligible. Existing tenants start with no marks until explicitly classified. Legacy audit RPC contracts retain their original view and role constraints.
 
+The workspace activity date filter and displayed timestamps use the organization's timezone. The end date includes the whole local day.
+
 ## Tenancy
 
 1. **Organization is the tenant root.** Almost all business rows carry `organization_id`.
@@ -43,7 +45,7 @@ Representative verified gates:
 
 | Capability | Typical allowed roles (code/RPC) |
 |---|---|
-| Leads workspace | owner, manager, sales_agent |
+| Leads workspace in navigation | owner, manager, sales_agent, operations |
 | CRM permanent delete (one unlinked lead/client) | owner only; requires AAL2, exact typed name and expected version. FK RESTRICT blocks linked records; archive remains the safe alternative. |
 | Booking draft / lifecycle UI | owner, manager, sales_agent, operations |
 | Decide booking approval | owner, manager (and not same as requester) |
@@ -127,6 +129,7 @@ Invariants:
 - Property owners are tenant-scoped party records with phone/WhatsApp/email, preferred contact method, notes, status, and version. Their V1 edit/archive/restore commands are role-gated and audited.
 - Ownership periods are half-open, tenant-qualified, and exclusion-protected. New assignments require an active owner and an unarchived property; the database wins under concurrent overlap.
 - Property images use a private storage boundary: only JPEG/PNG/WebP, at most 10 MiB each and 20 active images per property; metadata registration and signed retrieval require tenant membership. Public URLs are not a product contract.
+- The CRM property form accepts multiple images and uploads each in a separate request. The form limits uploads to 4 MiB per image for the Vercel request envelope. Retrying a partial upload resubmits only the failed images using their original keys unless a key conflict requires replacement.
 
 ## Approvals (generic foundation + booking use)
 
