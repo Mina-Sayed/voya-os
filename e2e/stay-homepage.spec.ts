@@ -7,6 +7,16 @@ const departureDate = new Date(Date.now() + 9 * 86_400_000).toISOString().slice(
 
 const artifactsDirectory = resolve(process.cwd(), "artifacts/ui");
 
+test("redirects the short Stay URL to the canonical storefront", async ({ request }) => {
+  const redirect = await request.get("/stay?code=not-an-auth-link", { maxRedirects: 0 });
+  expect(redirect.status()).toBe(308);
+  expect(redirect.headers().location).toBe("/");
+
+  const response = await request.get("/stay");
+  expect(response.status()).toBe(200);
+  expect(new URL(response.url()).pathname).toBe("/");
+});
+
 test("captures the responsive homepage and verifies its public GET search", async ({ page }) => {
   const browserErrors: string[] = [];
   page.on("console", (message) => {
