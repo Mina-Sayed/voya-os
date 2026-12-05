@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import * as photoOptimization from "./optimize-property-photo";
 import { PropertyArchiveForm } from "./property-archive-form";
 import { PropertyEditForm } from "./property-edit-form";
 import { PropertyImageUploadForm } from "./property-image-upload-form";
@@ -76,11 +77,50 @@ describe("property command forms", () => {
   it("reports oversized images before calling the server", () => {
     const upload = vi.fn();
     render(<PropertyImageUploadForm imageCount={0} propertyId="property-a" uploadImage={upload} />);
-    const oversized = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.jpg", { type: "image/jpeg" });
+    const oversized = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "large.png", { type: "image/png" });
     fireEvent.change(screen.getByLabelText(/اختيار صور خاصة/u), { target: { files: [oversized] } });
-    expect(screen.getByText(/بحجم لا يتجاوز 4 ميجابايت/u)).toBeVisible();
+    expect(screen.getByText(/ولصورة PNG أو WebP هو 4 ميجابايت/u)).toBeVisible();
     expect(screen.getByRole("button", { name: "حفظ الصور" })).toBeDisabled();
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("uploads a smaller JPEG and reuses the same file on retry", async () => {
+    const source = new File([new Uint8Array(5 * 1024 * 1024)], "camera.jpg", { type: "image/jpeg" });
+    const optimized = new File(["smaller"], source.name, { type: source.type });
+    const optimize = vi.spyOn(photoOptimization, "optimizePropertyPhoto").mockResolvedValue(optimized);
+    const upload = vi.fn()
+      .mockResolvedValueOnce({ status: "retry", message: "حاول مرة أخرى." })
+      .mockResolvedValueOnce({ status: "success", message: "تم حفظ الصورة." });
+
+    try {
+      render(<PropertyImageUploadForm imageCount={0} propertyId="property-a" uploadImage={upload} />);
+      fireEvent.change(screen.getByLabelText(/اختيار صور خاصة/u), { target: { files: [source] } });
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الصور" }));
+      fireEvent.click(await screen.findByRole("button", { name: "إعادة محاولة الصور المتبقية" }));
+      await screen.findByText("تم حفظ الصورة.", { exact: false });
+
+      expect(optimize).toHaveBeenCalledExactlyOnceWith(source);
+      expect(upload.mock.calls.map(([, data]) => data.get("file"))).toEqual([optimized, optimized]);
+      expect(upload.mock.calls[1][1].get("idempotency_key")).toBe(upload.mock.calls[0][1].get("idempotency_key"));
+    } finally {
+      optimize.mockRestore();
+    }
+  });
+
+  it("keeps a JPEG that cannot fit in the upload limit out of the server action", async () => {
+    const upload = vi.fn();
+    const source = new File([new Uint8Array(5 * 1024 * 1024)], "camera.jpg", { type: "image/jpeg" });
+    const optimize = vi.spyOn(photoOptimization, "optimizePropertyPhoto").mockResolvedValue(source);
+
+    try {
+      render(<PropertyImageUploadForm imageCount={0} propertyId="property-a" uploadImage={upload} />);
+      fireEvent.change(screen.getByLabelText(/اختيار صور خاصة/u), { target: { files: [source] } });
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الصور" }));
+      await screen.findByText(/تعذر تصغير الصورة إلى 4 ميجابايت/u);
+      expect(upload).not.toHaveBeenCalled();
+    } finally {
+      optimize.mockRestore();
+    }
   });
 
   it("wires a valid archive submission to the supplied server action", async () => {

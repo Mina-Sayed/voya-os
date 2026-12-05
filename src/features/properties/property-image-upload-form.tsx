@@ -3,6 +3,7 @@
 import { ImagePlus, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useRef, useState } from "react";
+import { maxPropertyPhotoUploadBytes, optimizePropertyPhoto } from "./optimize-property-photo";
 
 export type PropertyImageUploadState = Readonly<{
   status: "idle" | "success" | "invalid" | "denied" | "retry";
@@ -17,6 +18,7 @@ export type PropertyImageUploadAction = (
 
 type SelectedImage = Readonly<{
   file: File;
+  uploadFile?: File;
   key: string;
   status: "ready" | "saved" | "retry" | "invalid";
   message?: string;
@@ -24,8 +26,7 @@ type SelectedImage = Readonly<{
 
 const initialState: PropertyImageUploadState = { status: "idle", message: "" };
 const acceptedTypes = ["image/jpeg", "image/png", "image/webp"];
-// Leave space for multipart fields under the deployed Vercel request limit.
-const maxImageBytes = 4 * 1024 * 1024;
+const maxJpegSourceBytes = 10 * 1024 * 1024;
 const maxPropertyImages = 20;
 
 export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }: Readonly<{
@@ -51,8 +52,9 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
 
     const selected = files.map((file): SelectedImage => {
       const key = crypto.randomUUID();
-      if (!acceptedTypes.includes(file.type) || file.size === 0 || file.size > maxImageBytes) {
-        return { file, key, status: "invalid", message: "اختر صورة JPEG أو PNG أو WebP بحجم لا يتجاوز 4 ميجابايت." };
+      const sizeLimit = file.type === "image/jpeg" ? maxJpegSourceBytes : maxPropertyPhotoUploadBytes;
+      if (!acceptedTypes.includes(file.type) || file.size === 0 || file.size > sizeLimit) {
+        return { file, key, status: "invalid", message: "الحد الأقصى لصورة JPEG هو 10 ميجابايت، ولصورة PNG أو WebP هو 4 ميجابايت." };
       }
       return { file, key, status: "ready" };
     });
@@ -76,10 +78,18 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
 
     try {
       for (const image of pendingImages) {
+        // Reuse the exact bytes on retry to preserve the server's idempotency check.
+        const uploadFile = image.uploadFile ?? await optimizePropertyPhoto(image.file);
+        if (uploadFile.size > maxPropertyPhotoUploadBytes) {
+          setImages((current) => current.map((item) => item.key === image.key ? {
+            ...item, status: "invalid", message: "تعذر تصغير الصورة إلى 4 ميجابايت. اختر نسخة أصغر.",
+          } : item));
+          continue;
+        }
         const data = new FormData();
         data.set("property_id", propertyId);
         data.set("idempotency_key", image.key);
-        data.set("file", image.file);
+        data.set("file", uploadFile);
         let result: PropertyImageUploadState;
         try {
           result = await uploadImage(initialState, data);
@@ -92,7 +102,7 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
         refreshInventory ||= result.status === "success";
         const status = result.status === "success" ? "saved" : result.status === "invalid" && !result.resetIdempotencyKey ? "invalid" : "retry";
         const key = result.resetIdempotencyKey ? crypto.randomUUID() : image.key;
-        setImages((current) => current.map((item) => item.key === image.key ? { ...item, key, status, message: result.message } : item));
+        setImages((current) => current.map((item) => item.key === image.key ? { ...item, uploadFile: status === "retry" ? uploadFile : undefined, key, status, message: result.message } : item));
       }
     } finally {
       uploading.current = false;
@@ -105,7 +115,7 @@ export function PropertyImageUploadForm({ propertyId, imageCount, uploadImage }:
     <form className="mt-4 border-t border-line pt-4" onSubmit={saveImages}>
       <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-[#bfd1cb] bg-[#f8fbf9] px-3 py-3 text-xs font-bold text-harbor" htmlFor={inputId}>
         <span className="inline-flex items-center gap-2"><ImagePlus aria-hidden="true" className="size-4 text-tide" />اختيار صور خاصة</span>
-        <span className="text-[10px] font-medium text-muted">JPEG / PNG / WebP · 4MB لكل صورة</span>
+        <span className="text-[10px] font-medium text-muted">JPEG · 10MB / PNG وWebP · 4MB</span>
       </label>
       <input accept={acceptedTypes.join(",")} className="sr-only" disabled={isPending || availableSlots === 0} id={inputId} multiple onChange={selectImages} type="file" />
       {availableSlots === 0 && images.length === 0 ? <p className="mt-2 text-xs text-muted">العقار وصل للحد الأقصى وهو {maxPropertyImages} صورة.</p> : null}
