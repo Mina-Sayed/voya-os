@@ -1,5 +1,11 @@
 # Current state
 
+## Property photo upload performance — 2026-12-04
+
+- **Verified — managed Vercel:** Production reports commit `5c2131c`. The workspace properties URL redirects anonymous visitors to sign-in.
+- **Checkout candidate:** The property form resizes large JPEGs before uploading and accepts JPEG sources up to 10 MiB when their outgoing payload fits the 4 MiB ceiling. Retries reuse the encoded bytes and idempotency key. Private storage and registration still use the existing Server Action.
+- **Pending managed verification:** Measure authenticated upload latency in the property workspace with representative batches.
+
 ## CRM production QA — 2026-12-02
 
 - **Verified — managed Supabase:** The Bera manager test invitation was created, then the outbox entered `needs_review` with `email_delivery_disabled`. The incident did not verify provider delivery.
