@@ -76,17 +76,37 @@ describe("GET /auth/callback", () => {
     expect(response.cookies.get("test-session")?.value).toBe("synthetic");
   });
 
-  it("opens password recovery after a recovery OTP is verified", async () => {
+  it.each([
+    ["aal1", "/auth/recovery"],
+    ["aal2", "/security/mfa?reason=challenge&continue=recovery"],
+  ])("routes a recovery OTP callback with next assurance level %s", async (nextLevel, destination) => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VOYA_APP_URL", "https://app.voya.example");
     const verifyOtp = vi.fn().mockResolvedValue({ data: { session: { access_token: "otp-session" } }, error: null });
-    const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({ data: { currentLevel: "aal1", nextLevel: "aal1" }, error: null });
+    const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({ data: { currentLevel: "aal1", nextLevel }, error: null });
     mocks.createRouteClient.mockReturnValue({ auth: { verifyOtp, mfa: { getAuthenticatorAssuranceLevel } } });
 
     const response = await GET(new NextRequest("https://app.voya.example/auth/callback?token_hash=test-token&type=recovery"));
 
     expect(verifyOtp).toHaveBeenCalledWith({ token_hash: "test-token", type: "recovery" });
-    expect(response.headers.get("location")).toBe("https://app.voya.example/auth/recovery");
+    expect(getAuthenticatorAssuranceLevel).toHaveBeenCalledWith("otp-session");
+    expect(response.headers.get("location")).toBe(`https://app.voya.example${destination}`);
+  });
+
+  it("returns pending and logs safe metadata when recovery MFA assurance is unavailable", async () => {
+    vi.stubEnv("VOYA_APP_URL", "https://app.voya.example");
+    const exchangeCodeForSession = vi.fn().mockResolvedValue({
+      data: { redirectType: "recovery", session: { access_token: "test-session" } }, error: null,
+    });
+    const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({ error: new Error("private provider detail") });
+    mocks.createRouteClient.mockReturnValue({ auth: { exchangeCodeForSession, mfa: { getAuthenticatorAssuranceLevel } } });
+    const write = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await GET(new NextRequest("https://app.voya.example/auth/callback?code=test-code"));
+
+    expect(response.headers.get("location")).toBe("https://app.voya.example/access-pending");
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('"code":"callback_mfa_assurance_failed"'));
+    expect(write.mock.calls.flat().join(" ")).not.toContain("private provider detail");
   });
 
   it("returns an authenticated invitation callback to the invitation route", async () => {
