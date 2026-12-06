@@ -1,5 +1,10 @@
 # Current state
 
+## Password recovery — 2026-12-06
+
+- **Verified — checkout and isolated browser:** The auth callback uses the successful PKCE exchange's recovery intent. Accounts with a verified factor complete MFA and return to the reset form. The old password is rejected after the change, and a fresh sign-in with the new password still requires MFA.
+- **Pending managed verification:** Check the recovery email and redirect on an approved isolated deployment before promotion.
+
 ## Property photo upload performance — 2026-12-04
 
 - **Verified — managed Vercel:** Production reports commit `5c2131c`. The workspace properties URL redirects anonymous visitors to sign-in.
