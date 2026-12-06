@@ -5,10 +5,9 @@ import { parseOpenWaMessageEvent } from "./openwa-webhook";
 import {
   buildWhatsappAiGenerationRequest,
   buildWhatsappMediaStoragePath,
-  explainWhatsappReplyAutoSend,
+  getWhatsappReplyDraft,
   projectWhatsappAiResponse,
   shouldMarkWhatsappMediaFailed,
-  shouldSendWhatsappReply,
   toWhatsappHistory,
 } from "./whatsapp-ai-worker";
 import type { WhatsappConversationState, WhatsappAiResponse } from "../../domain/ai/whatsapp-agent-contract";
@@ -477,81 +476,35 @@ describe("WhatsApp AI worker helpers", () => {
     expect(projected.recommendedAction).toBe("ready_for_review");
   });
 
-  test("does not send a reply when global outbound or auto-reply gates are disabled", () => {
-    expect(shouldSendWhatsappReply({ ...ownerResponse, recommendedAction: "continue" }, { provider: "meta_cloud", outboundEnabled: false, autoRepliesEnabled: true })).toBe(false);
-    expect(shouldSendWhatsappReply({ ...ownerResponse, recommendedAction: "continue" }, { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: false })).toBe(false);
-    expect(shouldSendWhatsappReply({ ...ownerResponse, recommendedAction: "handoff" }, { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: true })).toBe(false);
-    expect(shouldSendWhatsappReply(ownerResponse, { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: true })).toBe(true);
+  test.each([
+    "أهلاً بيك، تحب أساعدك في إيه؟",
+    "المفتاح مستنيك يوم الجمعة",
+    "من ناحيتنا الليلتين بتوعك",
+    "I can put you down from Thursday",
+  ])("holds unclassified model text for staff (%s)", (reply) => {
+    expect(getWhatsappReplyDraft({ recommendedAction: "continue", reply })).toEqual({
+      body: reply,
+      reasons: ["manual_review"],
+    });
   });
 
-  test("auto-replies on OpenWA once the operator enables the outbound and auto-reply gates", () => {
-    const openWaFlags = { provider: "openwa", outboundEnabled: true, autoRepliesEnabled: true };
-    const metaFlags = { provider: "meta_cloud_sandbox", outboundEnabled: true, autoRepliesEnabled: true };
-
-    expect(shouldSendWhatsappReply(ownerResponse, openWaFlags)).toBe(true);
-    expect(shouldSendWhatsappReply(ownerResponse, metaFlags)).toBe(true);
-    // OpenWA stays behind the same global gates as Meta.
-    expect(shouldSendWhatsappReply(ownerResponse, { ...openWaFlags, outboundEnabled: false })).toBe(false);
-    expect(shouldSendWhatsappReply(ownerResponse, { ...openWaFlags, autoRepliesEnabled: false })).toBe(false);
+  test.each([
+    ["السعر 35000 جنيه شهرياً", "monetary_amount"],
+    ["الإقامة هتطلع عليك بتلاتين ألف", "monetary_amount"],
+    ["تم تأكيد الحجز", "booking_commitment"],
+    ["الشقة متاحة", "availability_commitment"],
+  ])("preserves the detected reason for review (%s)", (reply, reason) => {
+    expect(getWhatsappReplyDraft({ recommendedAction: "continue", reply })).toEqual({
+      body: reply,
+      reasons: [reason],
+    });
   });
 
-  test("keeps auto-send fail-closed for unknown or empty providers", () => {
-    expect(shouldSendWhatsappReply(ownerResponse, { provider: "unknown_provider", outboundEnabled: true, autoRepliesEnabled: true })).toBe(false);
-    expect(shouldSendWhatsappReply(ownerResponse, { provider: "", outboundEnabled: true, autoRepliesEnabled: true })).toBe(false);
-  });
-
-  test("holds an OpenWA reply that carries a price for a human, exactly like Meta", () => {
-    const openWaFlags = { provider: "openwa", outboundEnabled: true, autoRepliesEnabled: true };
-    const priced = explainWhatsappReplyAutoSend(
-      { ...ownerResponse, reply: "السعر 35000 جنيه شهرياً", recommendedAction: "continue" },
-      openWaFlags,
-    );
-    const ordinary = explainWhatsappReplyAutoSend(
-      { ...ownerResponse, reply: "أهلاً بيك، تحب أساعدك في إيه؟", recommendedAction: "continue" },
-      openWaFlags,
-    );
-
-    expect(priced.send).toBe(false);
-    expect(priced.reviewReasons).toEqual(["monetary_amount"]);
-    expect(ordinary.send).toBe(true);
-    expect(ordinary.reviewReasons).toEqual([]);
-  });
-
-  test("holds back replies that carry money, booking or availability content for a human", () => {
-    const openFlags = { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: true };
-
-    const withPrice = { ...ownerResponse, reply: "السعر 35000 جنيه شهرياً", recommendedAction: "continue" } as const;
-    const withBooking = { ...ownerResponse, reply: "تم تأكيد الحجز", recommendedAction: "continue" } as const;
-    const withAvailability = { ...ownerResponse, reply: "الشقة متاحة", recommendedAction: "continue" } as const;
-
-    expect(shouldSendWhatsappReply(withPrice, openFlags)).toBe(false);
-    expect(shouldSendWhatsappReply(withBooking, openFlags)).toBe(false);
-    expect(shouldSendWhatsappReply(withAvailability, openFlags)).toBe(false);
-  });
-
-  test("reports why a reply was withheld while still sending ordinary conversation", () => {
-    const openFlags = { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: true };
-
-    const priced = explainWhatsappReplyAutoSend(
-      { ...ownerResponse, reply: "تمام، ١٢٠٠٠ ريال" },
-      openFlags,
-    );
-    const ordinary = explainWhatsappReplyAutoSend(
-      { ...ownerResponse, reply: "أهلاً بيك، تحب أساعدك في إيه؟" },
-      openFlags,
-    );
-
-    expect(priced.send).toBe(false);
-    expect(priced.reviewReasons).toEqual(["monetary_amount"]);
-    expect(ordinary.send).toBe(true);
-    expect(ordinary.reviewReasons).toEqual([]);
-  });
-
-  test("never auto-replies on low-confidence model output, even with open gates", () => {
-    const lowConfidence = { ...ownerResponse, confidence: "low" } as const;
-    expect(shouldSendWhatsappReply(lowConfidence, { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: true })).toBe(false);
-    const mediumConfidence = { ...ownerResponse, confidence: "medium" } as const;
-    expect(shouldSendWhatsappReply(mediumConfidence, { provider: "meta_cloud", outboundEnabled: true, autoRepliesEnabled: true })).toBe(true);
+  test("leaves no draft for no-reply, handoff or empty model output", () => {
+    expect(getWhatsappReplyDraft({ recommendedAction: "no_reply", reply: "Hello" })).toBeNull();
+    expect(getWhatsappReplyDraft({ recommendedAction: "handoff", reply: "Hello" })).toBeNull();
+    expect(getWhatsappReplyDraft({ recommendedAction: "continue", reply: null })).toBeNull();
+    expect(getWhatsappReplyDraft({ recommendedAction: "continue", reply: "  " })).toBeNull();
   });
 
   test("keeps transient pending media retryable until the final attempt", () => {

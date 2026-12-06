@@ -160,6 +160,28 @@ $$;
 -- ---------------------------------------------------------------------------
 
 SET ROLE voya_outbox_worker;
+BEGIN;
+SELECT public.record_whatsapp_reply_draft_v1(
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02',
+  'أهلاً بك',
+  ARRAY['manual_review'],
+  'reply-drafts-manual-review'
+);
+RESET ROLE;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.whatsapp_reply_drafts
+    WHERE dedupe_key = 'reply-drafts-manual-review'
+      AND status = 'pending'
+      AND sent_message_id IS NULL
+      AND review_reasons = ARRAY['manual_review']
+  ) THEN
+    RAISE EXCEPTION 'worker must save unclassified model output for manual review';
+  END IF;
+END;
+$$;
+ROLLBACK;
 SELECT public.record_whatsapp_reply_draft_v1(
   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02',
   'العميل님، السعر النهائي 2500 جنيه لليلة والإتاحة متاحة من الأحد',
