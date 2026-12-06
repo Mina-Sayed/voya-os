@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
+import { NextRequest, type NextResponse } from "next/server";
 import { SupabaseConfigurationError } from "@/lib/supabase/public-config";
 
 const mocks = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ describe("GET /auth/callback", () => {
     expect(response.headers.get("location")).toBe("https://app.voya.example/access-pending");
   });
 
-  it("redirects a successful active membership callback to workspace on the configured origin", async () => {
+  it.each(["", "&type=recovery"])("routes a regular PKCE sign-in to workspace (%s)", async (query) => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VOYA_APP_URL", "https://app.voya.example");
     const limit = vi.fn().mockResolvedValue({ data: [{ id: "membership" }], error: null });
@@ -36,18 +36,57 @@ describe("GET /auth/callback", () => {
     const byUser = vi.fn().mockReturnValue({ eq: byStatus });
     mocks.createRouteClient.mockReturnValue({
       auth: {
-        exchangeCodeForSession: vi.fn().mockResolvedValue({ error: null }),
+        exchangeCodeForSession: vi.fn().mockResolvedValue({ data: { redirectType: null }, error: null }),
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user" } }, error: null }),
       },
       from: vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue({ eq: byUser }) }),
     });
 
-    const response = await GET(new NextRequest("http://internal:3000/auth/callback?code=callback-code"));
+    const response = await GET(new NextRequest(`http://internal:3000/auth/callback?code=callback-code${query}`));
 
     expect(byStatus).toHaveBeenCalledWith("status", "active");
     expect(limit).toHaveBeenCalledWith(1);
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://app.voya.example/workspace");
+  });
+
+  it.each([
+    ["aal1", "/auth/recovery"],
+    ["aal2", "/security/mfa?reason=challenge&continue=recovery"],
+  ])("routes a code-only PKCE recovery callback with next assurance level %s", async (nextLevel, destination) => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VOYA_APP_URL", "https://app.voya.example");
+    const getUser = vi.fn();
+    const exchangeCodeForSession = vi.fn().mockResolvedValue({
+      data: { redirectType: "recovery", session: { access_token: "recovery-session" } },
+      error: null,
+    });
+    const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({ data: { currentLevel: "aal1", nextLevel }, error: null });
+    mocks.createRouteClient.mockImplementation((_request: NextRequest, response: NextResponse) => {
+      response.cookies.set("test-session", "synthetic");
+      return { auth: { exchangeCodeForSession, getUser, mfa: { getAuthenticatorAssuranceLevel } } };
+    });
+
+    const response = await GET(new NextRequest("http://internal:3000/auth/callback?code=callback-code"));
+
+    expect(exchangeCodeForSession).toHaveBeenCalledWith("callback-code");
+    expect(getAuthenticatorAssuranceLevel).toHaveBeenCalledWith("recovery-session");
+    expect(getUser).not.toHaveBeenCalled();
+    expect(response.headers.get("location")).toBe(`https://app.voya.example${destination}`);
+    expect(response.cookies.get("test-session")?.value).toBe("synthetic");
+  });
+
+  it("opens password recovery after a recovery OTP is verified", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VOYA_APP_URL", "https://app.voya.example");
+    const verifyOtp = vi.fn().mockResolvedValue({ data: { session: { access_token: "otp-session" } }, error: null });
+    const getAuthenticatorAssuranceLevel = vi.fn().mockResolvedValue({ data: { currentLevel: "aal1", nextLevel: "aal1" }, error: null });
+    mocks.createRouteClient.mockReturnValue({ auth: { verifyOtp, mfa: { getAuthenticatorAssuranceLevel } } });
+
+    const response = await GET(new NextRequest("https://app.voya.example/auth/callback?token_hash=test-token&type=recovery"));
+
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: "test-token", type: "recovery" });
+    expect(response.headers.get("location")).toBe("https://app.voya.example/auth/recovery");
   });
 
   it("returns an authenticated invitation callback to the invitation route", async () => {

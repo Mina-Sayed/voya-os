@@ -43,19 +43,35 @@ export async function GET(request: NextRequest) {
   }
   try {
     const client = createRouteSupabaseClient(request, response);
+    const tokenHashType = resolveTokenHashType(requestedTokenType);
     const authResult = code
       ? await client.auth.exchangeCodeForSession(code)
       : await client.auth.verifyOtp({
         token_hash: tokenHash!,
-        type: resolveTokenHashType(requestedTokenType),
+        type: tokenHashType,
       });
     if (authResult.error) {
       reportOperationalError({ operation: code ? "auth.callback.exchange" : "auth.callback.verify", requestId, code: code ? "callback_exchange_failed" : "callback_verify_failed", outcome: "unavailable", cause: authResult.error });
       return response;
     }
 
-    if (resolveTokenHashType(requestedTokenType) === "recovery") {
-      response.headers.set("location", internalApplicationUrl(origin, "/auth/recovery").toString());
+    // Supabase restores the recovery intent from the PKCE verifier.
+    const { data } = authResult;
+    const isPasswordRecovery = code
+      ? data && "redirectType" in data && data.redirectType === "recovery"
+      : tokenHashType === "recovery";
+    if (isPasswordRecovery) {
+      if (!data.session) return response;
+      const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel(data.session.access_token);
+      if (assurance.error) {
+        reportOperationalError({ operation: "auth.callback.recovery_mfa", requestId, code: "callback_mfa_assurance_failed", outcome: "unavailable", cause: assurance.error });
+        return response;
+      }
+
+      const destination = assurance.data.currentLevel !== "aal2" && assurance.data.nextLevel === "aal2"
+        ? "/security/mfa?reason=challenge&continue=recovery"
+        : "/auth/recovery";
+      response.headers.set("location", internalApplicationUrl(origin, destination).toString());
       return response;
     }
 
