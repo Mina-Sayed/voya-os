@@ -778,6 +778,8 @@ const postPr13Migrations = [
   "20261129050000_voya_stay_launch_readiness.sql",
   "20261201050000_workspace_audit_demo_activity.sql",
   "20261202080000_team_invitation_delivery_review.sql",
+  "20261206020000_require_booking_aal2_and_scope_table_grants.sql",
+  "20261206020100_project_expired_team_invitations.sql",
   "20261016200000_close_legacy_auth_rate_limit_overloads.sql",
 ];
 const postRemediationMigrations = new Set([
@@ -1026,6 +1028,7 @@ executePsql(["-f", "supabase/tests/governance_foundation.sql"]);
 executePsql(["-f", "supabase/tests/self_service_workspace_bootstrap.sql"]);
 executePsql(["-f", "supabase/tests/property_availability_foundation.sql"]);
 executePsql(["-f", "supabase/tests/booking_occupancy_concurrency.sql"]);
+executePsql(["-f", "supabase/tests/booking_read_aal2.sql"]);
 executePsql(["-f", "supabase/tests/booking_draft_command.sql"]);
 executePsql(["-f", "supabase/tests/booking_draft_read.sql"]);
 executePsql(["-f", "supabase/tests/booking_lifecycle.sql"]);
