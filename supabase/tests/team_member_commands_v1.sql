@@ -144,4 +144,48 @@ END;
 $$;
 ROLLBACK;
 
+BEGIN;
+UPDATE public.organization_invitations
+SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day'
+WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  AND normalized_email = 'operator@example.test';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+SELECT set_config('request.jwt.claim.aal', 'aal2', true);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.list_organization_invitations('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') AS invitation
+    WHERE invitation.normalized_email = 'operator@example.test'
+      AND invitation.status = 'expired'
+  ) THEN
+    RAISE EXCEPTION 'expired invitation still appears pending';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.list_organization_invitations('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') AS invitation
+    WHERE invitation.normalized_email = 'accepted@example.test'
+      AND invitation.status = 'accepted'
+  ) THEN
+    RAISE EXCEPTION 'invitation projection lost accepted status';
+  END IF;
+END;
+$$;
+RESET ROLE;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.organization_invitations
+    WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      AND normalized_email = 'operator@example.test'
+      AND status = 'pending'
+  ) THEN
+    RAISE EXCEPTION 'listing changed the stored invitation state';
+  END IF;
+END;
+$$;
+ROLLBACK;
+
 SELECT 'team member V1 tests passed' AS result;
