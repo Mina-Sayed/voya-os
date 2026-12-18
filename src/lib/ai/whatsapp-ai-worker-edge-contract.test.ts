@@ -44,18 +44,19 @@ describe("WhatsApp AI outbox worker contract", () => {
     expect(source).toContain("renewOutboxDeliveryLease(client, row.id, workerId)");
   });
 
-  test("stores withheld money, booking or availability replies as human-sent drafts", () => {
-    expect(source).toContain("explainWhatsappReplyAutoSend");
+  test("always disables AI delivery and stores model replies as staff drafts", () => {
+    expect(source).toContain("getWhatsappReplyDraft(parsed.value)");
+    expect(source.match(/p_send_reply: [^,]+,/gu)).toEqual(["p_send_reply: false,"]);
     expect(source).toContain("record_whatsapp_reply_draft_v1");
-    expect(source).toContain("p_review_reasons: [...autoSend.reviewReasons]");
+    expect(source).toContain("p_review_reasons: replyDraft.reasons");
     // Deterministic per-event dedupe so a retry cannot create a second draft.
     expect(source).toContain("p_dedupe_key: `whatsapp_ai:${row.id}`");
   });
 
-  test("only records a draft when the reply was withheld for review and has content", () => {
-    const guard = source.indexOf("if (!sendReply && autoSend.reviewReasons.length > 0");
+  test("records only eligible drafts before completing the event", () => {
+    const guard = source.indexOf("if (replyDraft)");
     expect(guard).toBeGreaterThanOrEqual(0);
-    expect(source.slice(guard, guard + 320)).toContain("parsed.value.reply.trim()");
+    expect(source.slice(guard, guard + 320)).toContain("p_body_text: replyDraft.body");
     const record = source.indexOf("record_whatsapp_reply_draft_v1");
     expect(record).toBeGreaterThan(source.indexOf("apply_whatsapp_ai_result_v1"));
     expect(record).toBeLessThan(source.indexOf("completeLeasedEvent(client, row.id, workerId)", guard));

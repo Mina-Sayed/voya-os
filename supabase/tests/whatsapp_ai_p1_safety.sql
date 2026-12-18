@@ -35,9 +35,8 @@ BEGIN
   SELECT pg_get_functiondef(
     'public.apply_whatsapp_ai_result_v1(uuid,text,text,jsonb,text,text,text,boolean)'::regprocedure
   ) INTO v_source;
-  IF position('p_confidence <> ''low''' IN v_source) = 0
-    OR position('channel.kill_switch = false' IN v_source) = 0 THEN
-    RAISE EXCEPTION 'result boundary must enforce low-confidence and channel safety';
+  IF position('p_send_reply is deliberately not forwarded' IN v_source) = 0 THEN
+    RAISE EXCEPTION 'result boundary must keep AI replies draft-only at the database boundary';
   END IF;
 
   IF to_regprocedure('public.apply_whatsapp_ai_result_v1_legacy(uuid,text,text,jsonb,text,text,text,boolean)') IS NULL THEN
@@ -327,7 +326,7 @@ BEGIN
 END;
 $$;
 
-SELECT outcome AS high_outcome, outbound_message_id::text AS high_outbound_id
+SELECT outcome AS high_outcome, coalesce(outbound_message_id::text, '') AS high_outbound_id
 FROM public.apply_whatsapp_ai_result_v1(
   current_setting('voya.test.high_event_id')::uuid, 'safety-worker', 'unknown', '{}'::jsonb,
   'أهلا بك، ابعت صور الشقة من فضلك', 'continue', 'high', true
@@ -340,10 +339,12 @@ BEGIN
   IF current_setting('voya.test.high_outcome') <> 'applied' THEN
     RAISE EXCEPTION 'high-confidence result must apply';
   END IF;
+  IF current_setting('voya.test.high_outbound_id') <> '' THEN
+    RAISE EXCEPTION 'high-confidence result must not queue an outbound reply without staff review';
+  END IF;
   IF (SELECT count(*) FROM public.whatsapp_message_events
-      WHERE id = current_setting('voya.test.high_outbound_id')::uuid
-        AND direction = 'outbound' AND delivery_status = 'queued') <> 1 THEN
-    RAISE EXCEPTION 'high-confidence result must queue exactly one outbound reply';
+      WHERE idempotency_key = 'whatsapp-ai-reply:' || current_setting('voya.test.high_message_id')) <> 0 THEN
+    RAISE EXCEPTION 'AI reply must stay a staff-reviewed draft, never an outbound message';
   END IF;
 END;
 $$;
