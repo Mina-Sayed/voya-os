@@ -27,6 +27,23 @@ describe("MfaPage", () => {
 
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/workspace"));
   });
+
+  it("continues password recovery only after verification succeeds", async () => {
+    actions.verify
+      .mockResolvedValueOnce({ status: "retry", message: "رمز التحقق غير صحيح أو انتهت صلاحيته." })
+      .mockResolvedValueOnce({ status: "success", message: "تم التحقق." });
+    render(<MfaPage reason="challenge" verifiedFactorId="factor-123456" continueToRecovery />);
+    const submit = screen.getByRole("button", { name: "تحقق وتابع استعادة كلمة المرور" });
+
+    fireEvent.change(screen.getByLabelText("رمز تطبيق المصادقة"), { target: { value: "123456" } });
+    fireEvent.click(submit);
+    await screen.findByText("رمز التحقق غير صحيح أو انتهت صلاحيته.");
+    expect(navigation.replace).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("رمز تطبيق المصادقة"), { target: { value: "654321" } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/auth/recovery"));
+  });
 });
 
 describe("MfaPage backup factor", () => {
