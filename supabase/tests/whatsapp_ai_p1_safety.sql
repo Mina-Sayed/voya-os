@@ -326,7 +326,7 @@ BEGIN
 END;
 $$;
 
-SELECT outcome AS high_outcome, outbound_message_id::text AS high_outbound_id
+SELECT outcome AS high_outcome, coalesce(outbound_message_id::text, '') AS high_outbound_id
 FROM public.apply_whatsapp_ai_result_v1(
   current_setting('voya.test.high_event_id')::uuid, 'safety-worker', 'unknown', '{}'::jsonb,
   'أهلا بك، ابعت صور الشقة من فضلك', 'continue', 'high', true

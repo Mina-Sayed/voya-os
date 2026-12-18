@@ -127,10 +127,28 @@ DECLARE
   v_message public.whatsapp_message_events%ROWTYPE;
   v_conversation public.whatsapp_conversations%ROWTYPE;
   v_processed_created_at timestamptz;
+  v_safe_state jsonb := p_structured_state;
+  v_lead_state jsonb;
 BEGIN
   IF p_event_id IS NULL OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 120
     OR p_confidence IS NULL OR p_confidence NOT IN ('high', 'medium', 'low') THEN
     RAISE EXCEPTION 'WhatsApp AI result safety input is invalid' USING ERRCODE = '22023';
+  END IF;
+
+  -- Keep the OpenWA proposal sanitizer restored by
+  -- 20261007010000_reconcile_release_command_guards: raw LID/JID values are
+  -- never retained as proposed phone facts.
+  IF jsonb_typeof(v_safe_state) = 'object' AND jsonb_typeof(v_safe_state -> 'lead') = 'object' THEN
+    v_lead_state := v_safe_state -> 'lead';
+    IF position('@' IN coalesce(v_lead_state ->> 'phone', '')) > 0
+      OR lower(left(btrim(v_lead_state ->> 'phone'), 320)) LIKE 'openwa-jid:%' THEN
+      v_lead_state := jsonb_set(v_lead_state, '{phone}', 'null'::jsonb, true);
+    END IF;
+    IF position('@' IN coalesce(v_lead_state ->> 'whatsapp', '')) > 0
+      OR lower(left(btrim(v_lead_state ->> 'whatsapp'), 320)) LIKE 'openwa-jid:%' THEN
+      v_lead_state := jsonb_set(v_lead_state, '{whatsapp}', 'null'::jsonb, true);
+    END IF;
+    v_safe_state := jsonb_set(v_safe_state, '{lead}', v_lead_state, true);
   END IF;
 
   -- Lock the same conversation row that the implementation locks below.
@@ -182,7 +200,7 @@ BEGIN
     p_event_id,
     p_worker_id,
     p_conversation_type,
-    p_structured_state,
+    v_safe_state,
     p_reply,
     p_recommended_action,
     p_confidence,
