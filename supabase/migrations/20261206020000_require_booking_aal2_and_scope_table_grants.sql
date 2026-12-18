@@ -14,3 +14,12 @@ ALTER POLICY bookings_read_member ON public.bookings
     public.current_user_has_active_membership(organization_id)
     AND (SELECT auth.jwt() ->> 'aal') = 'aal2'
   );
+
+-- Client records carry the same sensitivity as bookings and properties, and
+-- MFA is mandatory for every workspace role, so direct client reads require
+-- an AAL2 session too. Membership alone is not enough.
+ALTER POLICY clients_read_member ON public.clients
+  USING (
+    public.current_user_has_active_membership(organization_id)
+    AND (SELECT auth.jwt() ->> 'aal') = 'aal2'
+  );

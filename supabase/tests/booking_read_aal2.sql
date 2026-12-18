@@ -21,6 +21,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.bookings) THEN
     RAISE EXCEPTION 'AAL1 can read a booking row';
   END IF;
+  IF EXISTS (SELECT 1 FROM public.clients) THEN
+    RAISE EXCEPTION 'AAL1 can read a client row';
+  END IF;
 
   PERFORM set_config('request.jwt.claim.aal', 'aal2', true);
   IF NOT EXISTS (
@@ -32,6 +35,16 @@ BEGIN
     SELECT 1 FROM public.bookings WHERE organization_id <> 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
   ) THEN
     RAISE EXCEPTION 'AAL2 booking reads are missing the organization restriction';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.clients WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'AAL2 client reads broke for an active member';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.clients WHERE organization_id <> 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  ) THEN
+    RAISE EXCEPTION 'AAL2 client reads are missing the organization restriction';
   END IF;
 END;
 $$;
