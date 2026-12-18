@@ -5,7 +5,15 @@ type ApplicationOriginInput = Readonly<{
   requestUrl: string;
 }>;
 
-type InternalApplicationPath = "/auth/callback" | "/workspace" | "/access-pending" | "/onboarding" | "/forgot-password" | "/auth/recovery" | "/security/mfa?reason=enrollment";
+type InternalApplicationPath =
+  | "/auth/callback"
+  | "/auth/recovery"
+  | "/workspace"
+  | "/access-pending"
+  | "/onboarding"
+  | "/forgot-password"
+  | "/security/mfa?reason=enrollment"
+  | "/security/mfa?reason=challenge&continue=recovery";
 const DEDICATED_LOCAL_AUTH_E2E_ORIGIN = "http://127.0.0.1:3102";
 
 function parseConfiguredApplicationOrigin(value: string, isProduction: boolean, allowDedicatedLocalAuthE2E: boolean): URL {

@@ -14,8 +14,16 @@ export async function updatePasswordAction(
   if (password.length < 12 || password !== confirmation) return { status: "invalid", message: "استخدم كلمة مرور من 12 حرفًا على الأقل وتأكد من التطابق." };
   try {
     const client = await createServerSupabaseClient();
-    const { data } = await client.auth.getUser();
-    if (!data.user) return { status: "retry", message: "انتهت جلسة الاستعادة. اطلب رابطًا جديدًا." };
+    const { data, error: userError } = await client.auth.getUser();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    const accessToken = sessionData.session?.access_token;
+    if (userError || !data.user || sessionError || !accessToken) return { status: "retry", message: "انتهت جلسة الاستعادة. اطلب رابطًا جديدًا." };
+
+    const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel(accessToken);
+    if (assurance.error || !assurance.data.currentLevel) return { status: "retry", message: "تعذر التحقق من جلسة الاستعادة الآن." };
+    if (assurance.data.currentLevel !== "aal2" && assurance.data.nextLevel === "aal2") {
+      return { status: "retry", message: "أكمل التحقق بخطوتين قبل تغيير كلمة المرور." };
+    }
     const { error } = await client.auth.updateUser({ password });
     if (error) return { status: "retry", message: "تعذر تحديث كلمة المرور الآن." };
     revalidatePath("/sign-in");
