@@ -498,11 +498,11 @@ BEGIN
   IF (SELECT count(*) FROM public.whatsapp_conversations WHERE id = current_setting('voya.test.projected_conversation_id')::uuid AND structured_state ->> 'requestIntent' = 'booking_request') <> 1 THEN
     RAISE EXCEPTION 'booking intent must remain in the validated conversation proposal';
   END IF;
-  IF (SELECT count(*) FROM public.whatsapp_message_events WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND idempotency_key = 'whatsapp-ai-reply:' || current_setting('voya.test.client_message_id') AND direction = 'outbound' AND body_text = 'سأراجع الخيارات المناسبة لك.' AND delivery_status = 'queued') <> 1 THEN
-    RAISE EXCEPTION 'client AI result must queue the validated WhatsApp reply';
+  IF (SELECT count(*) FROM public.whatsapp_message_events WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND idempotency_key = 'whatsapp-ai-reply:' || current_setting('voya.test.client_message_id') AND direction = 'outbound' AND body_text = 'سأراجع الخيارات المناسبة لك.' AND delivery_status = 'queued') <> 0 THEN
+    RAISE EXCEPTION 'client AI result must not queue an unattended WhatsApp reply';
   END IF;
-  IF (SELECT count(*) FROM public.outbox_events WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND event_type = 'whatsapp.message.send_requested' AND payload ->> 'message_id' = (SELECT id::text FROM public.whatsapp_message_events WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND idempotency_key = 'whatsapp-ai-reply:' || current_setting('voya.test.client_message_id'))) <> 1 THEN
-    RAISE EXCEPTION 'client AI reply must use the existing outbound outbox';
+  IF (SELECT count(*) FROM public.outbox_events WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND event_type = 'whatsapp.message.send_requested' AND payload ->> 'message_id' = (SELECT id::text FROM public.whatsapp_message_events WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND idempotency_key = 'whatsapp-ai-reply:' || current_setting('voya.test.client_message_id'))) <> 0 THEN
+    RAISE EXCEPTION 'client AI reply must not reach the outbound outbox without staff review';
   END IF;
   IF (SELECT count(*) FROM public.properties WHERE organization_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND idempotency_key = 'whatsapp-conversation:' || current_setting('voya.test.projected_conversation_id')) <> 0 THEN
     RAISE EXCEPTION 'AI client projection must not create an operational property';
